@@ -1,48 +1,53 @@
 @import "tailwindcss";
 
 :root {
-  --bg-paper: #F7F6F1;
-  --bg-paper-alt: #EFECE4;
-  --bg-card: #FCFBF8;
-  --ink-primary: #0D1B2A;
-  --ink-secondary: #4A5568;
-  --ink-muted: #718096;
-  --rule-hairline: #DDD9CE;
+  --surface-paper: #F2F3F5;
+  --surface-card: #FFFFFF;
+  --ink: #111318;
+  --ink-muted: #525866;
+  --periwinkle-top: #9482FF;
+  --periwinkle-bot: #7BA8FF;
+  --lavender-accent: #7C69FF;
+  --acid-lime: #B8F83B;
   --signal-call: #0E9F6E;
-  --signal-call-tint: #E6F5EF;
-  --signal-put: #C93636;
-  --signal-put-tint: #FBECEC;
+  --signal-call-tint: #E6F7F0;
+  --signal-put: #D93838;
+  --signal-put-tint: #FCECEC;
+  --rule-ink: #111318;
+  --rule-soft: #D6D9E0;
 }
 
 @theme inline {
-  --color-paper: var(--bg-paper);
-  --color-paper-alt: var(--bg-paper-alt);
-  --color-card: var(--bg-card);
-  --color-ink: var(--ink-primary);
-  --color-ink-secondary: var(--ink-secondary);
+  --color-paper: var(--surface-paper);
+  --color-card: var(--surface-card);
+  --color-ink: var(--ink);
   --color-ink-muted: var(--ink-muted);
-  --color-rule: var(--rule-hairline);
+  --color-periwinkle-top: var(--periwinkle-top);
+  --color-periwinkle-bot: var(--periwinkle-bot);
+  --color-acid-lime: var(--acid-lime);
   --color-call: var(--signal-call);
-  --color-call-tint: var(--signal-call-tint);
   --color-put: var(--signal-put);
-  --color-put-tint: var(--signal-put-tint);
-  --font-serif: var(--font-serif), Georgia, serif;
-  --font-sans: var(--font-sans), system-ui, -apple-system, sans-serif;
+  --font-pixel: var(--font-pixel), ui-monospace, monospace;
   --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: var(--font-sans), system-ui, -apple-system, sans-serif;
 }
 
 html {
   scroll-behavior: smooth;
-  background-color: var(--bg-paper);
-  color: var(--ink-primary);
+  background-color: var(--surface-paper);
+  color: var(--ink);
 }
 
 body {
-  background-color: var(--bg-paper);
-  color: var(--ink-primary);
+  background-color: var(--surface-paper);
+  color: var(--ink);
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+}
+
+.font-pixel {
+  font-family: var(--font-pixel), ui-monospace, monospace;
 }
 
 .font-mono,
@@ -54,14 +59,86 @@ input[type="number"] {
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom daylight range slider */
+/* Daylight Decode character-scramble reveal */
+.clip-decode .cd-w {
+  white-space: nowrap;
+  display: inline-block;
+}
+
+.clip-decode .cd-c {
+  position: relative;
+}
+
+.clip-decode[data-decode="pending"] .cd-c,
+.clip-decode .cd-c[data-g] {
+  -webkit-text-fill-color: transparent;
+}
+
+.clip-decode .cd-c[data-g]::after {
+  content: attr(data-g);
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  text-align: center;
+  -webkit-text-fill-color: var(--lavender-accent);
+}
+
+.clip-decode .cd-hl {
+  color: var(--lavender-accent);
+}
+
+/* Daylight Odometer mechanical digit strip */
+.clip-odo {
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.clip-odo-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.clip-odo-digit {
+  display: inline-block;
+  height: 1.15em;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.clip-odo-col {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(calc(var(--d, 0) * -1.15em));
+  transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--k, 0) * 28ms);
+}
+
+.clip-odo-col span {
+  display: block;
+  height: 1.15em;
+  line-height: 1.15em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clip-odo-col {
+    transition: none;
+  }
+}
+
+/* Sharp pixel-brutalist range slider (0px radius) */
 input[type="range"].clip-range {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
   height: 4px;
-  background: var(--rule-hairline);
-  border-radius: 2px;
+  background: var(--rule-soft);
+  border-radius: 0;
   outline: none;
 }
 
@@ -70,23 +147,37 @@ input[type="range"].clip-range::-webkit-slider-thumb {
   appearance: none;
   width: 14px;
   height: 14px;
-  border-radius: 2px;
-  background: var(--ink-primary);
-  border: 1px solid var(--bg-card);
+  border-radius: 0;
+  background: var(--ink);
+  border: 2px solid var(--acid-lime);
   cursor: pointer;
 }
 
 input[type="range"].clip-range::-moz-range-thumb {
   width: 14px;
   height: 14px;
-  border-radius: 2px;
-  background: var(--ink-primary);
-  border: 1px solid var(--bg-card);
+  border-radius: 0;
+  background: var(--ink);
+  border: 2px solid var(--acid-lime);
   cursor: pointer;
 }
 
-/* Subtle selection */
+/* Signature square end-cap helper */
+.rule-endcap {
+  position: relative;
+}
+
+.rule-endcap::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -3px;
+  width: 6px;
+  height: 6px;
+  background-color: var(--ink);
+}
+
 ::selection {
-  background-color: var(--signal-call-tint);
-  color: var(--ink-primary);
+  background-color: var(--acid-lime);
+  color: var(--ink);
 }

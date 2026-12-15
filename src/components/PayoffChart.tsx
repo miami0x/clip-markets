@@ -8,8 +8,8 @@ interface PayoffChartProps {
 }
 
 const CHART_W = 640;
-const CHART_H = 228;
-const PAD_L = 58;
+const CHART_H = 224;
+const PAD_L = 60;
 const PAD_R = 18;
 const PAD_T = 24;
 const PAD_B = 30;
@@ -26,7 +26,9 @@ function formatSlipUsd(val: number): string {
 }
 
 function formatPriceUsd(val: number): string {
-  if (val >= 1000) return `$${val.toLocaleString("en-US", { maximumFractionDigits: 1 })}`;
+  if (val >= 1000) {
+    return `$${val.toLocaleString("en-US", { maximumFractionDigits: 1 })}`;
+  }
   return `$${val.toFixed(2)}`;
 }
 
@@ -59,7 +61,6 @@ export function PayoffChart({ quote }: PayoffChartProps) {
     const yOf = (val: number) => PAD_T + ((maxY - val) / ySpan) * INNER_H;
     const zeroY = yOf(0);
 
-    // Build expiry points with exact zero-crossing interpolation so green/crimson split is surgical
     const expiryPts: Pt[] = [];
     for (let i = 0; i < pts.length; i++) {
       const curr = pts[i];
@@ -99,7 +100,9 @@ export function PayoffChart({ quote }: PayoffChartProps) {
     const flushPos = () => {
       if (curPos.length >= 2) {
         posSegments.push(
-          curPos.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")
+          curPos
+            .map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+            .join(" ")
         );
         const first = curPos[0];
         const last = curPos[curPos.length - 1];
@@ -115,7 +118,9 @@ export function PayoffChart({ quote }: PayoffChartProps) {
     const flushNeg = () => {
       if (curNeg.length >= 2) {
         negSegments.push(
-          curNeg.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")
+          curNeg
+            .map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+            .join(" ")
         );
         const first = curNeg[0];
         const last = curNeg[curNeg.length - 1];
@@ -136,7 +141,6 @@ export function PayoffChart({ quote }: PayoffChartProps) {
         curNeg.push(p);
         flushPos();
       } else {
-        // Exact zero crossing belongs to both adjacent segments
         curPos.push(p);
         curNeg.push(p);
       }
@@ -166,28 +170,27 @@ export function PayoffChart({ quote }: PayoffChartProps) {
         key: "spot",
         label: "Spot",
         x: xOf(quote.spotUsd),
-        color: "#0D1B2A",
+        color: "#111318",
         visible: quote.spotUsd >= minSpot && quote.spotUsd <= maxSpot,
       },
       {
         key: "strike",
         label: "Strike",
         x: xOf(quote.strike),
-        color: "#4A5568",
+        color: "#7C69FF",
         visible: quote.strike >= minSpot && quote.strike <= maxSpot,
       },
       {
         key: "breakeven",
         label: "B/E",
         x: xOf(quote.breakeven),
-        color: quote.side === "call" ? "#0E9F6E" : "#C93636",
+        color: quote.side === "call" ? "#0E9F6E" : "#D93838",
         visible: quote.breakeven >= minSpot && quote.breakeven <= maxSpot,
       },
     ]
       .filter((m) => m.visible)
       .sort((a, b) => a.x - b.x);
 
-    // Avoid label collision at top edge (handles 2 or 3 closely spaced markers)
     const placedMarkers = markers.reduce<
       Array<(typeof markers)[number] & { yOffset: number; labelX: number }>
     >((acc, m) => {
@@ -197,7 +200,11 @@ export function PayoffChart({ quote }: PayoffChartProps) {
       let labelX = m.x;
       if (prev && Math.abs(m.x - prev.labelX) < 38) {
         yOffset = prev.yOffset === 0 ? 11 : 0;
-        if (prev2 && yOffset === prev2.yOffset && Math.abs(m.x - prev2.labelX) < 38) {
+        if (
+          prev2 &&
+          yOffset === prev2.yOffset &&
+          Math.abs(m.x - prev2.labelX) < 38
+        ) {
           labelX = Math.min(CHART_W - PAD_R - 14, m.x + 14);
         }
       }
@@ -234,35 +241,35 @@ export function PayoffChart({ quote }: PayoffChartProps) {
   };
 
   return (
-    <div className="border border-[#DDD9CE] bg-[#FCFBF8] rounded-[4px]">
+    <div className="border border-[#111318] bg-[#FFFFFF]">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#DDD9CE]">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#111318] bg-[#F2F3F5]">
         <div className="flex items-center gap-2.5">
-          <h2 className="text-[12px] font-semibold uppercase tracking-[0.1em] text-[#0D1B2A]">
+          <h2 className="font-pixel text-[12px] uppercase tracking-[0.06em] text-[#111318]">
             Payoff Curve / Slip
           </h2>
-          <span className="font-mono text-[11px] px-1.5 py-0.5 border border-[#DDD9CE] bg-[#EFECE4] text-[#0D1B2A] rounded-[2px]">
+          <span className="font-mono text-[11px] font-semibold px-2 py-0.5 border border-[#111318] bg-[#FFFFFF] text-[#111318]">
             {quote.slipTicker}
           </span>
         </div>
 
-        {/* Live hover readout or legend */}
-        <div className="font-mono text-[11px] flex items-center gap-3 text-[#4A5568]">
+        {/* Hover readout or legend */}
+        <div className="font-mono text-[11px] flex items-center gap-3 text-[#525866]">
           {activePoint ? (
             <>
               <span>
                 Spot{" "}
-                <strong className="text-[#0D1B2A]">
+                <strong className="text-[#111318]">
                   {formatPriceUsd(activePoint.spot)}
                 </strong>
               </span>
               <span>
-                Expiry P&amp;L{" "}
+                Expiry{" "}
                 <strong
                   className={
                     activePoint.expiryPnlPerSlip >= 0
                       ? "text-[#0E9F6E]"
-                      : "text-[#C93636]"
+                      : "text-[#D93838]"
                   }
                 >
                   {activePoint.expiryPnlPerSlip >= 0 ? "+" : ""}
@@ -270,8 +277,8 @@ export function PayoffChart({ quote }: PayoffChartProps) {
                 </strong>
               </span>
               <span className="hidden sm:inline">
-                T0 Val{" "}
-                <strong className="text-[#0D1B2A]">
+                T0{" "}
+                <strong className="text-[#111318]">
                   {formatSlipUsd(activePoint.currentValuePerSlip)}
                 </strong>
               </span>
@@ -283,12 +290,12 @@ export function PayoffChart({ quote }: PayoffChartProps) {
                 Profit
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="inline-block w-2.5 h-[2px] bg-[#C93636]" />
+                <span className="inline-block w-2.5 h-[2px] bg-[#D93838]" />
                 Loss
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="inline-block w-2.5 border-t border-dashed border-[#0D1B2A]/60" />
-                T0 Curve
+                <span className="inline-block w-2.5 border-t border-dashed border-[#7C69FF]" />
+                T0 BS
               </span>
             </div>
           )}
@@ -296,7 +303,7 @@ export function PayoffChart({ quote }: PayoffChartProps) {
       </div>
 
       {/* SVG Plot */}
-      <div className="px-2 pt-2 pb-1">
+      <div className="px-2 pt-2 pb-1 bg-[#FFFFFF]">
         <svg
           viewBox={`0 0 ${CHART_W} ${CHART_H}`}
           className="w-full h-auto block cursor-crosshair touch-none select-none"
@@ -318,19 +325,17 @@ export function PayoffChart({ quote }: PayoffChartProps) {
           }}
           onTouchEnd={() => setHoverIdx(null)}
         >
-          {/* Plot frame */}
           <rect
             x={PAD_L}
             y={PAD_T}
             width={INNER_W}
             height={INNER_H}
-            fill="#F7F6F1"
-            fillOpacity="0.5"
-            stroke="#DDD9CE"
+            fill="#F2F3F5"
+            fillOpacity="0.65"
+            stroke="#111318"
             strokeWidth="1"
           />
 
-          {/* Horizontal ticks */}
           {geometry.yTicks.map((val, idx) => {
             const y = geometry.yOf(val);
             const isZero = Math.abs(val) < 1e-9;
@@ -341,8 +346,8 @@ export function PayoffChart({ quote }: PayoffChartProps) {
                   y1={y}
                   x2={CHART_W - PAD_R}
                   y2={y}
-                  stroke={isZero ? "#0D1B2A" : "#DDD9CE"}
-                  strokeOpacity={isZero ? 0.55 : 0.7}
+                  stroke={isZero ? "#111318" : "#D6D9E0"}
+                  strokeOpacity={isZero ? 0.65 : 0.9}
                   strokeWidth={isZero ? "1" : "0.75"}
                   strokeDasharray={isZero ? "4 3" : undefined}
                 />
@@ -350,7 +355,7 @@ export function PayoffChart({ quote }: PayoffChartProps) {
                   x={PAD_L - 6}
                   y={y + 3.5}
                   textAnchor="end"
-                  fill={isZero ? "#0D1B2A" : "#718096"}
+                  fill={isZero ? "#111318" : "#525866"}
                   fontSize="9.5"
                   fontFamily="var(--font-mono), monospace"
                 >
@@ -360,15 +365,13 @@ export function PayoffChart({ quote }: PayoffChartProps) {
             );
           })}
 
-          {/* Shaded P&L regions */}
           {geometry.posAreaPaths.map((d, i) => (
-            <path key={`pa-${i}`} d={d} fill="#E6F5EF" fillOpacity="0.72" />
+            <path key={`pa-${i}`} d={d} fill="#E6F7F0" fillOpacity="0.85" />
           ))}
           {geometry.negAreaPaths.map((d, i) => (
-            <path key={`na-${i}`} d={d} fill="#FBECEC" fillOpacity="0.72" />
+            <path key={`na-${i}`} d={d} fill="#FCECEC" fillOpacity="0.85" />
           ))}
 
-          {/* Vertical Spot / Strike / Breakeven markers */}
           {geometry.placedMarkers.map((m) => (
             <g key={m.key}>
               <line
@@ -377,7 +380,7 @@ export function PayoffChart({ quote }: PayoffChartProps) {
                 x2={m.x}
                 y2={CHART_H - PAD_B}
                 stroke={m.color}
-                strokeOpacity="0.45"
+                strokeOpacity="0.5"
                 strokeWidth="1"
                 strokeDasharray={m.key === "spot" ? "2 2" : "3 3"}
               />
@@ -395,24 +398,22 @@ export function PayoffChart({ quote }: PayoffChartProps) {
             </g>
           ))}
 
-          {/* Current (T0) Black-Scholes P&L curve */}
           <path
             d={geometry.mtmPath}
             fill="none"
-            stroke="#0D1B2A"
-            strokeOpacity="0.45"
-            strokeWidth="1.25"
+            stroke="#7C69FF"
+            strokeOpacity="0.7"
+            strokeWidth="1.4"
             strokeDasharray="3 3"
           />
 
-          {/* Expiry P&L segments */}
           {geometry.posSegments.map((d, i) => (
             <path
               key={`ps-${i}`}
               d={d}
               fill="none"
               stroke="#0E9F6E"
-              strokeWidth="2.1"
+              strokeWidth="2.2"
               strokeLinejoin="round"
             />
           ))}
@@ -421,13 +422,12 @@ export function PayoffChart({ quote }: PayoffChartProps) {
               key={`ns-${i}`}
               d={d}
               fill="none"
-              stroke="#C93636"
-              strokeWidth="2.1"
+              stroke="#D93838"
+              strokeWidth="2.2"
               strokeLinejoin="round"
             />
           ))}
 
-          {/* X-axis spot labels */}
           {geometry.xTicks.map((spotVal, idx) => {
             const x = geometry.xOf(spotVal);
             return (
@@ -442,7 +442,7 @@ export function PayoffChart({ quote }: PayoffChartProps) {
                     ? "end"
                     : "middle"
                 }
-                fill="#718096"
+                fill="#525866"
                 fontSize="9.5"
                 fontFamily="var(--font-mono), monospace"
               >
@@ -451,7 +451,6 @@ export function PayoffChart({ quote }: PayoffChartProps) {
             );
           })}
 
-          {/* Interactive Crosshair */}
           {activePoint && (
             <g>
               <line
@@ -459,18 +458,18 @@ export function PayoffChart({ quote }: PayoffChartProps) {
                 y1={PAD_T}
                 x2={geometry.xOf(activePoint.spot)}
                 y2={CHART_H - PAD_B}
-                stroke="#0D1B2A"
+                stroke="#111318"
                 strokeWidth="1"
-                strokeOpacity="0.65"
               />
-              <circle
-                cx={geometry.xOf(activePoint.spot)}
-                cy={geometry.yOf(activePoint.expiryPnlPerSlip)}
-                r="4"
+              <rect
+                x={geometry.xOf(activePoint.spot) - 4}
+                y={geometry.yOf(activePoint.expiryPnlPerSlip) - 4}
+                width="8"
+                height="8"
                 fill={
-                  activePoint.expiryPnlPerSlip >= 0 ? "#0E9F6E" : "#C93636"
+                  activePoint.expiryPnlPerSlip >= 0 ? "#B8F83B" : "#D93838"
                 }
-                stroke="#FCFBF8"
+                stroke="#111318"
                 strokeWidth="1.5"
               />
             </g>
@@ -479,14 +478,14 @@ export function PayoffChart({ quote }: PayoffChartProps) {
       </div>
 
       {/* 5-cell Tabular Greeks & Risk Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 border-t border-[#DDD9CE] divide-y sm:divide-y-0 sm:divide-x divide-[#DDD9CE]">
+      <div className="grid grid-cols-2 sm:grid-cols-5 border-t border-[#111318] divide-y sm:divide-y-0 sm:divide-x divide-[#111318]">
         <div className="px-3 py-2">
-          <div className="font-mono text-[10px] uppercase tracking-wider text-[#718096]">
+          <div className="font-mono text-[9.5px] uppercase tracking-wider text-[#525866]">
             Delta
           </div>
           <div
             className={`font-mono text-[13px] font-semibold mt-0.5 ${
-              quote.delta >= 0 ? "text-[#0E9F6E]" : "text-[#C93636]"
+              quote.delta >= 0 ? "text-[#0E9F6E]" : "text-[#D93838]"
             }`}
           >
             {quote.delta >= 0 ? "+" : ""}
@@ -494,34 +493,34 @@ export function PayoffChart({ quote }: PayoffChartProps) {
           </div>
         </div>
         <div className="px-3 py-2">
-          <div className="font-mono text-[10px] uppercase tracking-wider text-[#718096]">
+          <div className="font-mono text-[9.5px] uppercase tracking-wider text-[#525866]">
             Gamma
           </div>
-          <div className="font-mono text-[13px] font-semibold text-[#0D1B2A] mt-0.5">
+          <div className="font-mono text-[13px] font-semibold text-[#111318] mt-0.5">
             {quote.gamma.toFixed(4)}
           </div>
         </div>
         <div className="px-3 py-2">
-          <div className="font-mono text-[10px] uppercase tracking-wider text-[#718096]">
+          <div className="font-mono text-[9.5px] uppercase tracking-wider text-[#525866]">
             Theta /d
           </div>
-          <div className="font-mono text-[13px] font-semibold text-[#0D1B2A] mt-0.5">
+          <div className="font-mono text-[13px] font-semibold text-[#111318] mt-0.5">
             {quote.theta >= 0 ? "+" : "-"}${Math.abs(quote.theta).toFixed(3)}
           </div>
         </div>
         <div className="px-3 py-2">
-          <div className="font-mono text-[10px] uppercase tracking-wider text-[#718096]">
+          <div className="font-mono text-[9.5px] uppercase tracking-wider text-[#525866]">
             Breakeven
           </div>
-          <div className="font-mono text-[13px] font-semibold text-[#0D1B2A] mt-0.5">
+          <div className="font-mono text-[13px] font-semibold text-[#111318] mt-0.5">
             {formatPriceUsd(quote.breakeven)}
           </div>
         </div>
         <div className="px-3 py-2 col-span-2 sm:col-span-1">
-          <div className="font-mono text-[10px] uppercase tracking-wider text-[#718096]">
+          <div className="font-mono text-[9.5px] uppercase tracking-wider text-[#525866]">
             Max Loss / Slip
           </div>
-          <div className="font-mono text-[13px] font-semibold text-[#C93636] mt-0.5">
+          <div className="font-mono text-[13px] font-semibold text-[#D93838] mt-0.5">
             -{formatSlipUsd(quote.maxLossPerSlip)}
           </div>
         </div>

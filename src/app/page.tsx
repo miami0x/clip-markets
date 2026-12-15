@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { clipProtocolAdapter } from "@/lib/protocol/adapter";
-import { ClearingDeskApp } from "@/components/ClearingDeskApp";
+import { SplitLandingApp } from "@/components/home/SplitLandingApp";
 
-async function loadInitialDeskData() {
+async function loadLiveTelemetry() {
   const [chainRes, marketsRes] = await Promise.allSettled([
     clipProtocolAdapter.getChainStatus(),
     clipProtocolAdapter.getMarkets(),
@@ -42,12 +42,12 @@ async function loadInitialDeskData() {
   };
 }
 
-async function LiveClearingDesk() {
+async function LiveSplitLanding() {
   await connection();
-  const data = await loadInitialDeskData();
+  const data = await loadLiveTelemetry();
 
   return (
-    <ClearingDeskApp
+    <SplitLandingApp
       initialChainStatus={data.initialChainStatus}
       initialMarkets={data.initialMarkets}
       initialChainError={data.initialChainError}
@@ -57,41 +57,34 @@ async function LiveClearingDesk() {
   );
 }
 
-function DeskShellFallback() {
+function SplitLandingFallback() {
   return (
-    <div className="min-h-screen bg-[#F7F6F1] text-[#0D1B2A]">
-      <header className="border-b border-[#DDD9CE] h-[56px] flex items-center">
-        <div className="max-w-[1160px] w-full mx-auto px-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="font-serif text-[23px] leading-none">
-              Clip Markets
-            </span>
-            <span className="font-mono text-[10.5px] font-semibold px-1.5 py-0.5 border border-[#DDD9CE] bg-[#EFECE4] rounded-[2px]">
-              $CLIP
-            </span>
-          </div>
-          <span className="font-mono text-[11px] text-[#718096]">
-            4663 · loading live clearing telemetry…
-          </span>
+    <div className="min-h-[100svh] w-full flex flex-col lg:flex-row bg-[#F2F3F5] text-[#111318]">
+      <div className="w-full lg:w-[55%] px-8 py-6 flex flex-col justify-between">
+        <div className="border-y border-[#111318] py-2.5 font-pixel text-[20px]">
+          <span className="text-[#7C69FF]">CLIP</span> MARKETS.
         </div>
-      </header>
-      <main className="max-w-[1160px] mx-auto px-4 py-12 text-center">
-        <h1 className="font-serif text-[42px] leading-tight text-[#0D1B2A]">
-          Stock options you trade{" "}
-          <em className="italic text-[#0E9F6E]">like normal coins.</em>
-        </h1>
-        <p className="mt-3 font-mono text-[12px] text-[#718096]">
-          Connecting to Robinhood Chain (4663) RPC and live DEX markets…
-        </p>
-      </main>
+        <div className="py-16">
+          <h1 className="font-pixel uppercase text-[38px] leading-[1.06]">
+            MINT STOCK
+            <br />
+            OPTIONS AS COINS.
+          </h1>
+          <p className="mt-4 font-mono text-[12px] text-[#525866]">
+            Syncing live Robinhood Chain (4663) stock markets…
+          </p>
+        </div>
+        <div />
+      </div>
+      <div className="w-full lg:w-[45%] bg-gradient-to-b from-[#9482FF] to-[#7BA8FF] px-8 py-6 border-l border-[#111318]" />
     </div>
   );
 }
 
 export default function HomePage() {
   return (
-    <Suspense fallback={<DeskShellFallback />}>
-      <LiveClearingDesk />
+    <Suspense fallback={<SplitLandingFallback />}>
+      <LiveSplitLanding />
     </Suspense>
   );
 }

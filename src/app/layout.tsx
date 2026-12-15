@@ -1,19 +1,11 @@
 import type { Metadata } from "next";
-import { Instrument_Serif, IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
+import { Silkscreen, IBM_Plex_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 
-const instrumentSerif = Instrument_Serif({
-  weight: "400",
-  style: ["normal", "italic"],
+const silkscreen = Silkscreen({
+  weight: ["400", "700"],
   subsets: ["latin"],
-  variable: "--font-serif",
-  display: "swap",
-});
-
-const ibmPlexSans = IBM_Plex_Sans({
-  weight: ["400", "500", "600"],
-  subsets: ["latin"],
-  variable: "--font-sans",
+  variable: "--font-pixel",
   display: "swap",
 });
 
@@ -24,23 +16,24 @@ const ibmPlexMono = IBM_Plex_Mono({
   display: "swap",
 });
 
-const rawSiteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL ??
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL
-    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : "http://localhost:3000");
+const spaceGrotesk = Space_Grotesk({
+  weight: ["400", "500", "600"],
+  subsets: ["latin"],
+  variable: "--font-sans",
+  display: "swap",
+});
 
-const siteUrl = new URL(rawSiteUrl);
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL
+  ? new URL(process.env.NEXT_PUBLIC_SITE_URL)
+  : new URL("http://localhost:3000");
 
 export const metadata: Metadata = {
   metadataBase: siteUrl,
-  title: "Clip Markets ($CLIP) — Fractional ERC-20 Stock Option Slips",
+  title: "Clip Markets ($CLIP) — Mint Stock Options as Coins",
   description:
-    "Wrap fractional NVDA, TSLA, and MSTR calls & puts into ERC-20 option slips on Robinhood Chain (4663) and trade them straight on Uniswap.",
+    "ERC-20 fractional stock option slips on Robinhood Chain (4663). Wrap NVDA, TSLA, and MSTR calls & puts into 1,000 tradeable slips per share and swap straight on Uniswap.",
   openGraph: {
-    title: "Clip Markets ($CLIP) — Stock options you trade like normal coins",
+    title: "Clip Markets ($CLIP) — Mint Stock Options as Coins",
     description:
       "Fractional ERC-20 stock option slips on Robinhood Chain (4663). 1 share = 1,000 tradeable ERC-20 slips.",
     type: "website",
@@ -48,9 +41,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Clip Markets ($CLIP) — Fractional ERC-20 Stock Option Slips",
+    title: "Clip Markets ($CLIP) — Mint Stock Options as Coins",
     description:
-      "Wrap fractional NVDA, TSLA, and MSTR calls & puts into ERC-20 option slips on Robinhood Chain (4663).",
+      "Wrap NVDA, TSLA, and MSTR calls & puts into 1,000 ERC-20 slips per share on Robinhood Chain (4663).",
   },
 };
 
@@ -58,9 +51,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${instrumentSerif.variable} ${ibmPlexSans.variable} ${ibmPlexMono.variable} h-full antialiased`}
+      className={`${silkscreen.variable} ${ibmPlexMono.variable} ${spaceGrotesk.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#F7F6F1] text-[#0D1B2A]">
+      <body className="min-h-full flex flex-col bg-[#F2F3F5] text-[#111318]">
         {children}
       </body>
     </html>

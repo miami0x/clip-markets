@@ -1,13 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect width="64" height="64" rx="10" fill="#F7F6F1"/>
-  <rect x="3" y="3" width="58" height="58" rx="8" fill="none" stroke="#DDD9CE" stroke-width="2"/>
-  <!-- Outer clearing ticket frame -->
-  <rect x="11" y="16" width="42" height="32" rx="4" fill="#FCFBF8" stroke="#0D1B2A" stroke-width="2.75"/>
-  <!-- Perforation line -->
-  <line x1="40" y1="18" x2="40" y2="46" stroke="#0E9F6E" stroke-width="2" stroke-dasharray="3 3"/>
-  <!-- Ticket clip mark (green accent) -->
-  <path d="M18 27 H33 M18 35 H29" stroke="#0D1B2A" stroke-width="2.5" stroke-linecap="round"/>
-  <rect x="44" y="24" width="5" height="16" rx="1.5" fill="#0E9F6E"/>
-  <!-- Top clip notch -->
-  <path d="M26 16 V11 H38 V16" fill="none" stroke="#0E9F6E" stroke-width="2.5" stroke-linejoin="round"/>
+  <defs>
+    <linearGradient id="clip-peri" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9482FF"/>
+      <stop offset="100%" stop-color="#7BA8FF"/>
+    </linearGradient>
+  </defs>
+  <!-- 55/45 split daylight + periwinkle square badge (0px radius) -->
+  <rect x="0" y="0" width="35" height="64" fill="#F2F3F5"/>
+  <rect x="35" y="0" width="29" height="64" fill="url(#clip-peri)"/>
+  <rect x="1.5" y="1.5" width="61" height="61" fill="none" stroke="#111318" stroke-width="3"/>
+  <line x1="35" y1="0" x2="35" y2="64" stroke="#111318" stroke-width="2.5"/>
+  <!-- Isometric voxel cube across the split -->
+  <g stroke="#111318" stroke-width="2.2" stroke-linejoin="round">
+    <polygon points="32,14 50,23 32,32 14,23" fill="#B8F83B"/>
+    <polygon points="14,23 32,32 32,50 14,41" fill="#FFFFFF"/>
+    <polygon points="50,23 32,32 32,50 50,41" fill="#111318"/>
+  </g>
 </svg>
