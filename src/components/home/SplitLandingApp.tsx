@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import {
   ArrowDownLeft,
   ArrowRight,
@@ -29,9 +31,15 @@ import { SideThread } from "@/components/motion/SideThread";
 import { VoxelEmblemSvg } from "@/components/home/VoxelEmblemSvg";
 import { VoxelStage } from "@/components/home/VoxelStage";
 import { HeroClearingTicket } from "@/components/home/HeroClearingTicket";
+import { ClipFractionalPress } from "@/components/home/ClipFractionalPress";
 import { ClipRegisterCompare } from "@/components/home/ClipRegisterCompare";
+import { KineticMarketRibbon } from "@/components/home/KineticMarketRibbon";
+import { ClipSlipAnatomy } from "@/components/home/ClipSlipAnatomy";
 import { ClipMechanicsTour } from "@/components/home/ClipMechanicsTour";
+import { ClipRoutingHub } from "@/components/home/ClipRoutingHub";
 import { MintDrawer } from "@/components/MintDrawer";
+
+gsap.registerPlugin(ScrollTrigger);
 
 interface SplitLandingAppProps {
   initialChainStatus: ChainStatus | null;
@@ -84,6 +92,7 @@ export function SplitLandingApp({
   const [walletAddress, setWalletAddress] = useState<`0x${string}` | null>(null);
   const [walletNotice, setWalletNotice] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const marketsGridRef = useRef<HTMLDivElement | null>(null);
 
   const markets = useMemo(() => marketsData?.markets ?? [], [marketsData]);
 
@@ -96,7 +105,51 @@ export function SplitLandingApp({
   const activeSlip: ReferenceTranche | null =
     heroSlips[selectedCardIdx] ?? heroSlips[0] ?? null;
 
+  const activeMarket = useMemo(() => {
+    if (markets.length === 0) return null;
+    if (activeSlip) {
+      return (
+        markets.find((m) => m.symbol === activeSlip.symbol) ?? markets[0] ?? null
+      );
+    }
+    return markets[0] ?? null;
+  }, [markets, activeSlip]);
+
+  const nvdaTranche = useMemo(
+    () =>
+      (marketsData?.referenceTranches ?? []).find(
+        (t) => t.symbol === "NVDA" && t.side === "call"
+      ) ??
+      heroSlips[0] ??
+      null,
+    [marketsData, heroSlips]
+  );
+
   const stageNumber = String(selectedCardIdx + 1).padStart(2, "0");
+
+  useEffect(() => {
+    const grid = marketsGridRef.current;
+    if (!grid) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const ctx = gsap.context(() => {
+      gsap.from(".market-live-card", {
+        y: 14,
+        duration: 0.42,
+        stagger: 0.05,
+        ease: "power2.out",
+        immediateRender: false,
+        clearProps: "transform",
+        scrollTrigger: {
+          trigger: grid,
+          start: "top 85%",
+          once: true,
+        },
+      });
+    }, grid);
+
+    return () => ctx.revert();
+  }, [markets.length]);
 
   const refreshLiveTelemetry = useCallback(async (showSpinner = false) => {
     if (showSpinner) setRefreshing(true);
@@ -220,7 +273,7 @@ export function SplitLandingApp({
 
             <nav
               aria-label="Primary navigation"
-              className="flex items-center gap-3.5 sm:gap-6 font-mono text-[11px] uppercase tracking-[0.1em]"
+              className="flex items-center gap-3 sm:gap-5 font-mono text-[11px] uppercase tracking-[0.08em] whitespace-nowrap"
             >
               <Link
                 href="/desk"
@@ -229,19 +282,25 @@ export function SplitLandingApp({
                 Desk
               </Link>
               <a
-                href="#compare"
+                href="#press"
                 className="hidden sm:inline text-[#525866] hover:text-[#111318] transition-colors"
+              >
+                Press
+              </a>
+              <a
+                href="#compare"
+                className="hidden md:inline text-[#525866] hover:text-[#111318] transition-colors"
               >
                 Compare
               </a>
               <a
-                href="#mechanics"
+                href="#anatomy"
                 className="text-[#525866] hover:text-[#111318] transition-colors"
               >
-                Mechanics
+                Anatomy
               </a>
               <a
-                href="#agent"
+                href="#routing"
                 className="text-[#525866] hover:text-[#111318] transition-colors"
               >
                 MCP
@@ -508,12 +567,34 @@ export function SplitLandingApp({
       </section>
 
       {/* ================================================================= */}
-      {/* BAND 2: 01 · WHY CLIP (Daylight Register Compare + Matrix)        */}
+      {/* BAND 01: 01 · THE FRACTIONAL PRESS (#F2F3F5)                      */}
+      {/* ================================================================= */}
+      <ClipFractionalPress
+        activeSlip={activeSlip}
+        activeMarket={activeMarket}
+        onOpenMint={() => setDrawerOpen(true)}
+      />
+
+      {/* ================================================================= */}
+      {/* BAND 02: 02 · WHY CLIP (Dual Voxel Plate Register Compare, #FFF)  */}
       {/* ================================================================= */}
       <ClipRegisterCompare />
 
       {/* ================================================================= */}
-      {/* BAND 3: 02 · HOW IT WORKS (Sticky Mechanics Tour + Halftone)      */}
+      {/* KINETIC INTERLUDE: LIVE 4663 EQUITY RIBBON (#111318)              */}
+      {/* ================================================================= */}
+      <KineticMarketRibbon markets={markets} />
+
+      {/* ================================================================= */}
+      {/* BAND 03: 03 · ANATOMY OF A SLIP (#9482FF -> #7BA8FF)              */}
+      {/* ================================================================= */}
+      <ClipSlipAnatomy
+        activeSlip={activeSlip}
+        onOpenMint={() => setDrawerOpen(true)}
+      />
+
+      {/* ================================================================= */}
+      {/* BAND 04: 04 · HOW IT WORKS (Sticky Mechanics Tour, #F2F3F5)       */}
       {/* ================================================================= */}
       <ClipMechanicsTour
         selectedTranche={activeSlip}
@@ -522,23 +603,28 @@ export function SplitLandingApp({
       />
 
       {/* ================================================================= */}
-      {/* BAND 4: 03 · LIVE 4663 MARKETS, SPEC & AGENT ACCESS               */}
+      {/* BAND 05: 05 · ROUTING & LIVE MCP PLAYGROUND (#FFFFFF)             */}
+      {/* ================================================================= */}
+      <ClipRoutingHub nvdaTranche={nvdaTranche} />
+
+      {/* ================================================================= */}
+      {/* BAND 06: 06 · LIVE 4663 MARKETS, SPEC & CLOSING BANNER            */}
       {/* ================================================================= */}
       <section
         id="agent"
-        className="w-full border-t border-[#111318] bg-[#F2F3F5] pt-14 sm:pt-16 scroll-mt-4"
+        className="w-full border-t border-[#111318] bg-[#F2F3F5] pt-16 sm:pt-24 scroll-mt-4"
       >
         <div className="max-w-[1320px] mx-auto px-5 sm:px-8 lg:px-10">
           {/* Header */}
           <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#111318] rule-endcap">
             <div>
               <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#7C69FF] font-semibold">
-                03 · LIVE 4663 MARKETS &amp; AGENT ACCESS
+                06 · LIVE 4663 MARKETS &amp; PROTOCOL SPEC
               </div>
               <Decode
                 as="h2"
                 text="VERIFIED ROBINHOOD *STOCK TOKENS.*"
-                className="font-pixel text-[24px] sm:text-[34px] leading-[1.1] text-[#111318] mt-1.5 uppercase"
+                className="font-pixel text-[24px] sm:text-[36px] leading-[1.08] text-[#111318] mt-1.5 uppercase"
               />
             </div>
             <p className="font-mono text-[12px] text-[#525866]">
@@ -551,13 +637,16 @@ export function SplitLandingApp({
 
           {/* 4-Column Live 4663 Equity Ticker Strip */}
           {markets.length > 0 ? (
-            <div className="mt-7 grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div
+              ref={marketsGridRef}
+              className="mt-8 grid grid-cols-2 lg:grid-cols-4 gap-3.5"
+            >
               {markets.map((market) => {
                 const chg = market.priceChange24h;
                 return (
                   <div
                     key={market.symbol}
-                    className="border border-[#111318] bg-[#FFFFFF] hover:shadow-[4px_4px_0px_#111318] transition-shadow flex flex-col justify-between"
+                    className="market-live-card border border-[#111318] bg-[#FFFFFF] hover:shadow-[4px_4px_0px_#111318] transition-shadow flex flex-col justify-between"
                   >
                     <Link
                       href={`/desk?symbol=${encodeURIComponent(market.symbol)}`}
@@ -632,7 +721,7 @@ export function SplitLandingApp({
           )}
 
           {/* Compact 2-Column Spec & Known Limits */}
-          <div className="mt-8 mb-12 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="mt-8 mb-16 grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="border border-[#111318] bg-[#FFFFFF] p-5">
               <div className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#7C69FF] font-semibold">
                 ENGINEERING SPEC
@@ -724,6 +813,52 @@ export function SplitLandingApp({
                   .
                 </li>
               </ul>
+            </div>
+          </div>
+        </div>
+
+        {/* Full-Bleed Periwinkle Closing Banner echoing the Hero Right Column */}
+        <div className="w-full bg-gradient-to-r from-[#9482FF] to-[#7BA8FF] border-t border-[#111318] text-[#FFFFFF]">
+          <div className="max-w-[1320px] mx-auto px-5 sm:px-8 lg:px-10 py-14 sm:py-16 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+            <div className="space-y-3 max-w-[680px]">
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 border border-[#FFFFFF]/80 bg-[#FFFFFF]/12 font-mono text-[11px] uppercase tracking-[0.12em]">
+                <span className="w-2 h-2 bg-[#B8F83B]" />
+                <span>
+                  ROBINHOOD CHAIN 4663
+                  {chainStatus
+                    ? ` · BLOCK #${chainStatus.blockNumber.toLocaleString("en-US")} · ${chainStatus.gasPriceGwei} GWEI`
+                    : " · LIVE TELEMETRY"}
+                </span>
+              </div>
+              <Decode
+                as="h2"
+                text="READY TO CLIP THE CHAIN?"
+                className="font-pixel text-[30px] sm:text-[46px] leading-[1.06] text-[#FFFFFF] uppercase"
+              />
+              <p className="font-mono text-[13px] text-[#FFFFFF]/90 leading-relaxed">
+                Price fractional NVDA, TSLA, MSTR, and COIN calls or puts in
+                real time, inspect ABI-encoded ClipFactory calldata, or verify
+                live 4663 proofs via JSON-RPC.
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-3 shrink-0">
+              <Link
+                href="/desk"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-[#B8F83B] hover:bg-[#CCFF66] text-[#111318] border-2 border-[#111318] font-mono text-[12px] font-semibold uppercase tracking-[0.08em] shadow-[4px_4px_0px_#111318] transition-colors"
+              >
+                OPEN CLEARING DESK
+                <ArrowRight className="w-4 h-4" strokeWidth={2} />
+              </Link>
+              <a
+                href="/api/proof.json"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 px-5 py-3.5 bg-[#FFFFFF] hover:bg-[#111318] hover:text-[#FFFFFF] text-[#111318] border-2 border-[#111318] font-mono text-[12px] font-semibold uppercase tracking-[0.08em] transition-colors"
+              >
+                INSPECT /API/PROOF.JSON
+                <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </a>
             </div>
           </div>
         </div>

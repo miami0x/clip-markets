@@ -181,3 +181,30 @@ input[type="range"].clip-range::-moz-range-thumb {
   background-color: var(--acid-lime);
   color: var(--ink);
 }
+
+/* Seamless looping kinetic equity ribbon */
+@keyframes clip-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.clip-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: clip-marquee 34s linear infinite;
+  will-change: transform;
+}
+
+.clip-marquee-wrap:hover .clip-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clip-marquee-track {
+    animation: none;
+  }
+}

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowUpRight } from "lucide-react";
 import {
   priceOptionSlip,
@@ -9,8 +11,9 @@ import {
 } from "@/lib/pricing/blackScholes";
 import type { OptionSide, ReferenceTranche } from "@/lib/protocol/types";
 import { Decode } from "@/components/motion/Decode";
-import { HalftonePlate } from "@/components/motion/HalftonePlate";
 import { PayoffChart } from "@/components/PayoffChart";
+
+gsap.registerPlugin(ScrollTrigger);
 
 interface ClipMechanicsTourProps {
   selectedTranche: ReferenceTranche | null;
@@ -64,36 +67,46 @@ export function ClipMechanicsTour({
   anchorNowMs,
   onOpenMint,
 }: ClipMechanicsTourProps) {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const stepRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [activeStep, setActiveStep] = useState(0);
   const [sideOverride, setSideOverride] = useState<OptionSide | null>(null);
   const [strikeOffsetPct, setStrikeOffsetPct] = useState<number | null>(null);
-  const stepRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  // Sync active step smoothly on desktop scroll while keeping clicks instant
   useEffect(() => {
-    const nodes = stepRefs.current.filter(
-      (n): n is HTMLButtonElement => n !== null
-    );
-    if (nodes.length === 0) return;
+    const section = sectionRef.current;
+    if (!section) return;
 
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            const idx = Number(
-              (entry.target as HTMLElement).dataset.stepIdx ?? "0"
-            );
-            if (!Number.isNaN(idx)) {
-              setActiveStep(idx);
-            }
-          }
-        }
-      },
-      { rootMargin: "-30% 0px -48% 0px", threshold: 0.25 }
-    );
+    const ctx = gsap.context(() => {
+      stepRefs.current.forEach((node, idx) => {
+        if (!node) return;
+        ScrollTrigger.create({
+          trigger: node,
+          start: "top 60%",
+          end: "bottom 40%",
+          onEnter: () => setActiveStep(idx),
+          onEnterBack: () => setActiveStep(idx),
+        });
+      });
 
-    nodes.forEach((n) => io.observe(n));
-    return () => io.disconnect();
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        gsap.from(".mech-step-card", {
+          x: -12,
+          duration: 0.42,
+          stagger: 0.08,
+          ease: "power2.out",
+          immediateRender: false,
+          clearProps: "transform",
+          scrollTrigger: {
+            trigger: section,
+            start: "top 80%",
+            once: true,
+          },
+        });
+      }
+    }, section);
+
+    return () => ctx.revert();
   }, []);
 
   const effectiveSide: OptionSide =
@@ -125,20 +138,21 @@ export function ClipMechanicsTour({
 
   return (
     <section
+      ref={sectionRef}
       id="mechanics"
-      className="w-full border-t border-[#111318] bg-[#FFFFFF] py-14 sm:py-16 scroll-mt-4"
+      className="w-full border-t border-[#111318] bg-[#F2F3F5] py-16 sm:py-24 scroll-mt-4"
     >
       <div className="max-w-[1320px] mx-auto px-5 sm:px-8 lg:px-10">
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#111318] rule-endcap">
           <div>
             <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#7C69FF] font-semibold">
-              02 · HOW IT WORKS
+              04 · HOW IT WORKS
             </div>
             <Decode
               as="h2"
               text="FROM SHARE TO *UNISWAP V4 SLIP.*"
-              className="font-pixel text-[24px] sm:text-[34px] leading-[1.1] text-[#111318] mt-1.5 uppercase"
+              className="font-pixel text-[24px] sm:text-[36px] leading-[1.08] text-[#111318] mt-1.5 uppercase"
             />
           </div>
           <Link
@@ -147,7 +161,7 @@ export function ClipMechanicsTour({
                 ? `/desk?symbol=${encodeURIComponent(selectedTranche.symbol)}`
                 : "/desk"
             }
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#111318] bg-[#B8F83B] hover:bg-[#CCFF66] font-mono text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#111318] transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-[#111318] bg-[#B8F83B] hover:bg-[#CCFF66] font-mono text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#111318] transition-colors"
           >
             OPEN FULL PRICING DESK
             <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -155,9 +169,9 @@ export function ClipMechanicsTour({
         </div>
 
         {/* 2-Column Sticky Mechanics Tour */}
-        <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Column: 4 Interactive / Scroll-Synced Steps */}
-          <div className="lg:col-span-5 space-y-3">
+        <div className="mt-9 grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+          {/* Left Column: 4 Interactive / GSAP ScrollTrigger-Synced Steps */}
+          <div className="lg:col-span-5 space-y-3.5">
             {MECHANIC_STEPS.map((step, idx) => {
               const isActive = idx === activeStep;
               return (
@@ -166,14 +180,13 @@ export function ClipMechanicsTour({
                   ref={(el) => {
                     stepRefs.current[idx] = el;
                   }}
-                  data-step-idx={idx}
                   type="button"
                   onClick={() => setActiveStep(idx)}
                   aria-current={isActive ? "step" : undefined}
-                  className={`w-full text-left border p-4 sm:p-5 transition-all cursor-pointer ${
+                  className={`mech-step-card w-full text-left border p-4 sm:p-5 transition-all cursor-pointer ${
                     isActive
-                      ? "border-[#111318] bg-[#F2F3F5] shadow-[4px_4px_0px_#111318]"
-                      : "border-[#D6D9E0] bg-[#FFFFFF] hover:border-[#111318]"
+                      ? "border-2 border-[#111318] bg-[#FFFFFF] shadow-[5px_5px_0px_#111318]"
+                      : "border-[#111318]/45 bg-[#FFFFFF]/75 hover:border-[#111318] hover:bg-[#FFFFFF]"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -181,14 +194,18 @@ export function ClipMechanicsTour({
                       className={`font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] px-2 py-0.5 border border-[#111318] ${
                         isActive
                           ? "bg-[#B8F83B] text-[#111318]"
-                          : "bg-[#FFFFFF] text-[#525866]"
+                          : "bg-[#F2F3F5] text-[#525866]"
                       }`}
                     >
                       {step.num} · {step.tag}
                     </span>
-                    {isActive && (
-                      <span className="w-2 h-2 bg-[#7C69FF]" aria-hidden="true" />
-                    )}
+                    <span
+                      className={`font-pixel text-[14px] ${
+                        isActive ? "text-[#7C69FF]" : "text-[#525866]/50"
+                      }`}
+                    >
+                      {step.num}/04
+                    </span>
                   </div>
 
                   <h3 className="font-pixel text-[17px] sm:text-[19px] text-[#111318] mt-3 uppercase">
@@ -198,7 +215,7 @@ export function ClipMechanicsTour({
                     {step.desc}
                   </p>
 
-                  <div className="mt-3.5 border border-[#111318] bg-[#FFFFFF] px-3 py-2 font-mono text-[11px] text-[#111318] space-y-0.5">
+                  <div className="mt-3.5 border border-[#111318] bg-[#F2F3F5] px-3 py-2 font-mono text-[11px] text-[#111318] space-y-0.5">
                     <div>{step.formulaA}</div>
                     <div className="text-[#525866]">{step.formulaB}</div>
                   </div>
@@ -207,22 +224,25 @@ export function ClipMechanicsTour({
             })}
           </div>
 
-          {/* Right Sticky Stage: Daylight HalftonePlate + Active Formula + Interactive Live PayoffChart */}
-          <div className="lg:col-span-7 lg:sticky lg:top-6">
-            <div className="relative border border-[#111318] bg-[#F2F3F5] overflow-hidden">
-              {/* Daylight WebGL2 Halftone Background */}
-              <div className="absolute inset-0 opacity-85">
-                <HalftonePlate stepIndex={activeStep} />
-              </div>
-
+          {/* Right Sticky Stage: Daylight Risograph Dot Grid + Active Formula + Interactive Live PayoffChart */}
+          <div className="lg:col-span-7 lg:sticky lg:top-8">
+            <div
+              className="relative border-2 border-[#111318] bg-[#FFFFFF] shadow-[6px_6px_0px_#111318] overflow-hidden"
+              style={{
+                backgroundImage:
+                  "radial-gradient(rgba(148,130,255,0.28) 1.25px, transparent 1.25px), radial-gradient(rgba(17,19,24,0.12) 1px, transparent 1px)",
+                backgroundSize: "18px 18px, 18px 18px",
+                backgroundPosition: "0 0, 9px 9px",
+              }}
+            >
               {/* Corner Registration Marks */}
               <span
                 aria-hidden="true"
-                className="absolute top-0 left-0 w-2 h-2 bg-[#111318] z-10"
+                className="absolute top-0 left-0 w-2.5 h-2.5 bg-[#111318] z-10"
               />
               <span
                 aria-hidden="true"
-                className="absolute top-0 right-0 w-2 h-2 bg-[#B8F83B] border-l border-b border-[#111318] z-10"
+                className="absolute top-0 right-0 w-2.5 h-2.5 bg-[#B8F83B] border-l border-b border-[#111318] z-10"
               />
 
               {/* Foreground Interactive Stage Content */}

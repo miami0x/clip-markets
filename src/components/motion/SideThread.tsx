@@ -4,9 +4,12 @@ import { useEffect, useState } from "react";
 
 const SECTIONS = [
   { id: "hero", label: "HERO" },
-  { id: "compare", label: "01 WHY" },
-  { id: "mechanics", label: "02 MECHANICS" },
-  { id: "agent", label: "03 MARKETS" },
+  { id: "press", label: "01 PRESS" },
+  { id: "compare", label: "02 COMPARE" },
+  { id: "anatomy", label: "03 ANATOMY" },
+  { id: "mechanics", label: "04 FLOW" },
+  { id: "routing", label: "05 AGENTS" },
+  { id: "agent", label: "06 MARKETS" },
 ] as const;
 
 export function SideThread() {
@@ -52,9 +55,9 @@ export function SideThread() {
   return (
     <aside
       aria-label="Section progress navigation"
-      className="hidden 2xl:flex fixed right-3 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-3 bg-[#FFFFFF]/90 border border-[#111318] px-2 py-3"
+      className="hidden 2xl:flex fixed right-3 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-3 bg-[#FFFFFF]/92 border border-[#111318] px-2 py-3"
     >
-      <div className="relative w-[1px] h-28 bg-[#D6D9E0]">
+      <div className="relative w-[1px] h-40 bg-[#D6D9E0]">
         <div
           className="absolute top-0 left-0 w-[1px] bg-[#111318] transition-[height] duration-150"
           style={{ height: `${progress * 100}%` }}
