@@ -1,7 +1,8 @@
 import { connection, NextRequest, NextResponse } from "next/server";
+import { SLIPS_CONTRACTS } from "@/lib/contracts/abis";
 import {
-  clipProtocolAdapter,
   ROBINHOOD_CHAIN_ID,
+  slipsProtocolAdapter,
   UpstreamUnavailableError,
 } from "@/lib/protocol/adapter";
 import { validateQuoteInput } from "@/lib/protocol/validateQuote";
@@ -22,7 +23,7 @@ const MCP_TOOLS = [
   {
     name: "list_robinhood_stock_markets",
     description:
-      "Discover live tokenized stock markets on Robinhood Chain (4663) from DexScreener enriched with on-chain ERC-20 symbol, decimals, and totalSupply.",
+      "Discover live tokenized stock markets, deployed SlipsVault liquidity, and active OptionSlipERC20 tranches on Robinhood Chain (4663).",
     inputSchema: {
       type: "object",
       properties: {},
@@ -39,11 +40,13 @@ const MCP_TOOLS = [
       properties: {
         symbol: {
           type: "string",
-          description: "Underlying stock ticker on 4663 (e.g. NVDA, TSLA, MSTR, SPY, AAPL, GOOGL, AMD).",
+          description:
+            "Underlying stock ticker on 4663 (e.g. NVDA, TSLA, MSTR, SPY, AAPL, GOOGL, AMD).",
         },
         spotUsd: {
           type: "number",
-          description: "Optional override spot price in USD; defaults to live 4663 DEX spot.",
+          description:
+            "Optional override spot price in USD; defaults to live 4663 DEX spot.",
         },
         side: {
           type: "string",
@@ -64,7 +67,8 @@ const MCP_TOOLS = [
         },
         shares: {
           type: "number",
-          description: "Underlying share quantity (0.01 to 10000; 1 share mints 1,000 slips).",
+          description:
+            "Underlying share quantity (0.01 to 10000; 1 share mints 1,000 slips).",
         },
       },
       additionalProperties: false,
@@ -73,7 +77,7 @@ const MCP_TOOLS = [
   {
     name: "build_mint_calldata_preview",
     description:
-      "Encode ABI-accurate ClipFactory.mintTranche calldata and EIP-712 MintIntent typed data for a fractional ERC-20 option slip tranche on Robinhood Chain (4663).",
+      "Encode ABI-accurate SlipsFactory.createTranche calldata and EIP-712 MintIntent typed data for a fractional ERC-20 option slip tranche on Robinhood Chain (4663).",
     inputSchema: {
       type: "object",
       required: ["symbol", "side", "strike", "expiryDays", "ivPct", "shares"],
@@ -84,7 +88,8 @@ const MCP_TOOLS = [
         },
         spotUsd: {
           type: "number",
-          description: "Optional override spot price in USD; defaults to live 4663 DEX spot.",
+          description:
+            "Optional override spot price in USD; defaults to live 4663 DEX spot.",
         },
         side: {
           type: "string",
@@ -104,14 +109,20 @@ export async function GET() {
   await connection();
   return NextResponse.json(
     {
-      name: "clip-markets-mcp",
-      version: "1.0.0",
+      name: "slips-market-mcp",
+      version: "2.0.0",
       protocolVersion: MCP_PROTOCOL_VERSION,
       transport: "json-rpc-2.0-http-post",
       endpoint: "/api/mcp",
       chainId: ROBINHOOD_CHAIN_ID,
+      executionMode: "live-onchain-4663",
+      contracts: {
+        slipsFactory: SLIPS_CONTRACTS.slipsFactory,
+        slipsVault: SLIPS_CONTRACTS.slipsVault,
+        slipsStaking: SLIPS_CONTRACTS.slipsStaking,
+      },
       description:
-        "Clip Markets ($CLIP) live Robinhood Chain (4663) telemetry, Black-Scholes option slip pricing, and ClipFactory mint calldata encoder.",
+        "Slips Market live Robinhood Chain (4663) telemetry, deployed SlipsVault & OptionSlipERC20 tranches, Black-Scholes pricing, and SlipsFactory calldata encoder.",
       tools: MCP_TOOLS,
     },
     {
@@ -179,8 +190,8 @@ export async function POST(request: NextRequest) {
         tools: { listChanged: false },
       },
       serverInfo: {
-        name: "clip-markets-mcp",
-        version: "1.0.0",
+        name: "slips-market-mcp",
+        version: "2.0.0",
       },
     });
   }
@@ -209,7 +220,7 @@ export async function POST(request: NextRequest) {
 
     try {
       if (toolName === "get_chain_status") {
-        const status = await clipProtocolAdapter.getChainStatus();
+        const status = await slipsProtocolAdapter.getChainStatus();
         return rpcOk(id, {
           content: [{ type: "text", text: JSON.stringify(status, null, 2) }],
           structuredContent: status,
@@ -218,7 +229,7 @@ export async function POST(request: NextRequest) {
       }
 
       if (toolName === "list_robinhood_stock_markets") {
-        const markets = await clipProtocolAdapter.getMarkets();
+        const markets = await slipsProtocolAdapter.getMarkets();
         return rpcOk(id, {
           content: [{ type: "text", text: JSON.stringify(markets, null, 2) }],
           structuredContent: markets,
@@ -234,10 +245,12 @@ export async function POST(request: NextRequest) {
             isError: true,
           });
         }
-        const quoteResp = await clipProtocolAdapter.buildQuote(validated.data);
+        const quoteResp = await slipsProtocolAdapter.buildQuote(validated.data);
         const payload = {
           quote: quoteResp.quote,
           market: quoteResp.market,
+          matchingOnChainTranche: quoteResp.matchingOnChainTranche,
+          executionMode: quoteResp.executionMode,
           generatedAt: quoteResp.generatedAt,
         };
         return rpcOk(id, {
@@ -255,13 +268,15 @@ export async function POST(request: NextRequest) {
             isError: true,
           });
         }
-        const quoteResp = await clipProtocolAdapter.buildQuote(validated.data);
+        const quoteResp = await slipsProtocolAdapter.buildQuote(validated.data);
         const payload = {
           slipTicker: quoteResp.quote.slipTicker,
           slipsMinted: quoteResp.quote.slipsMinted,
           pricePerSlip: quoteResp.quote.pricePerSlip,
+          matchingOnChainTranche: quoteResp.matchingOnChainTranche,
           calldataPreview: quoteResp.calldataPreview,
           eip712Intent: quoteResp.eip712Intent,
+          executionMode: quoteResp.executionMode,
           generatedAt: quoteResp.generatedAt,
         };
         return rpcOk(id, {

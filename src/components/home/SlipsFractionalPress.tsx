@@ -12,19 +12,19 @@ import { ScrollHalftonePlate } from "@/components/motion/ScrollHalftonePlate";
 
 gsap.registerPlugin(ScrollTrigger);
 
-interface ClipFractionalPressProps {
+interface SlipsFractionalPressProps {
   activeSlip: ReferenceTranche | null;
   activeMarket: UnderlyingMarket | null;
-  onOpenMint: () => void;
+  onOpenTrade: () => void;
 }
 
 type SpecTabKey = "collateral" | "ticker" | "settlement";
 
-export function ClipFractionalPress({
+export function SlipsFractionalPress({
   activeSlip,
   activeMarket,
-  onOpenMint,
-}: ClipFractionalPressProps) {
+  onOpenTrade,
+}: SlipsFractionalPressProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const [tab, setTab] = useState<SpecTabKey>("collateral");
 
@@ -57,7 +57,7 @@ export function ClipFractionalPress({
   const spotUsd = activeSlip?.spotUsd ?? activeMarket?.priceUsd ?? null;
   const slipTicker = activeSlip?.slipTicker ?? null;
   const slipPrice = activeSlip?.pricePerSlip ?? null;
-  const strike = activeSlip?.strike ?? null;
+  const maxPayout = activeSlip?.maxPayoutPerShareUsd ?? null;
 
   const specTabs: Array<{
     key: SpecTabKey;
@@ -69,19 +69,16 @@ export function ClipFractionalPress({
     {
       key: "collateral",
       label: "COLLATERAL RATIO",
-      metricLabel: "100% ESCROWED PER SHARE",
+      metricLabel: "100% SOLVENT USDG BACKING",
       metricValue:
-        spotUsd !== null
-          ? `1.00 ${sym} ($${spotUsd.toFixed(2)})`
-          : "LIVE FEED UNAVAILABLE",
-      detail:
-        activeSlip?.side === "put" && strike !== null
-          ? `Put writers lock $${strike.toFixed(
-              2
-            )} USDG per share in ClipFactory to stamp 1,000 fungible ${slipTicker} slips.`
-          : `Call writers lock 1.00 tokenized ${sym} share on Chain 4663 to stamp 1,000 fungible ${
-              slipTicker ?? "ERC-20"
-            } slips — zero under-collateralized leverage.`,
+        maxPayout !== null
+          ? `$${maxPayout.toFixed(0)} MAX PAYOUT / SHARE`
+          : spotUsd !== null
+            ? `1.00 ${sym} ($${spotUsd.toFixed(2)})`
+            : "100% RESERVED IN USDG",
+      detail: `Every call and put slip is 100% solvency-capped inside SlipsVault on Chain 4663. Mode A buys reserve LP USDG automatically; Mode B writers lock isolated USDG collateral to mint 1,000 ${
+        slipTicker ?? "ERC-20"
+      } slips per share.`,
     },
     {
       key: "ticker",
@@ -90,21 +87,21 @@ export function ClipFractionalPress({
       metricValue: slipTicker ?? "AWAITING LIVE QUOTE",
       detail:
         slipPrice !== null
-          ? `Keyed to (underlying, isCall, strikeE8, expiry). Every writer targeting the same tranche mints the exact same ERC-20 priced near $${slipPrice.toFixed(
+          ? `Keyed to keccak256(underlying, isCall, strikeE8, expiry) inside SlipsFactory. Every buyer and writer targeting the same tranche pools into one zero-tax ERC-20 priced near $${slipPrice.toFixed(
               4
             )} / slip.`
-          : "Keyed to (underlying, isCall, strikeE8, expiry) so every writer pools into one liquid Uniswap v4 token.",
+          : "Keyed to keccak256(underlying, isCall, strikeE8, expiry) so every participant pools into one liquid ERC-20 token.",
     },
     {
       key: "settlement",
       label: "4663 SETTLEMENT",
-      metricLabel: "EUROPEAN EXPIRY · 21:00 UTC",
+      metricLabel: "PRE-EXPIRY EXIT OR EXERCISE",
       metricValue:
         activeSlip !== null
           ? `${activeSlip.expiryLabel} · K $${activeSlip.strike.toFixed(0)}`
           : "CHAIN ID 4663",
       detail:
-        "Exit early at any 4663 block by swapping slips on Uniswap v4, or exercise in-the-money slips at UTC 21:00 settlement for exact intrinsic value.",
+        "Cash out early directly against SlipsVault at any 4663 block, swap ERC-20 slips freely on Uniswap, or exercise in-the-money slips after expiry for exact USDG payout.",
     },
   ];
 
@@ -125,14 +122,14 @@ export function ClipFractionalPress({
             </div>
             <Decode
               as="h2"
-              text={"ONE SHARE IN.\n*1,000 COINS OUT.*"}
+              text={"ONE SHARE IN.\n*1,000 SLIPS OUT.*"}
               className="font-pixel text-[24px] sm:text-[36px] leading-[1.08] text-[#111318] mt-1.5 uppercase"
             />
           </div>
           <div className="font-mono text-[11.5px] text-[#525866] max-w-[380px]">
-            Standard options trap capital inside whole-lot contracts. The Clip
-            press stamps one Robinhood Chain share into 1,000 liquid ERC-20
-            option slips.
+            Standard options trap capital inside whole-lot contracts. The Slips
+            Market press stamps one Robinhood Chain share into 1,000 liquid
+            ERC-20 option slips.
           </div>
         </div>
 
@@ -164,15 +161,15 @@ export function ClipFractionalPress({
                     <code className="font-mono text-[12px] text-[#7C69FF] font-semibold">
                       {slipTicker}
                     </code>{" "}
-                    slip prices at{" "}
+                    slip trades near{" "}
                     <strong className="font-mono text-[#0E9F6E]">
                       <Odometer value={`$${slipPrice.toFixed(4)}`} />
                     </strong>
-                    — making stock option exposure tradeable down to sub-cent
-                    sizing in any EVM wallet.
+                    — making stock option exposure buyable with native ETH or
+                    USDG down to sub-cent sizing in any EVM wallet.
                   </>
                 ) : (
-                  "One locked RWA stock token mints 1,000 fungible ERC-20 option slips tradeable down to sub-cent sizing in any EVM wallet."
+                  "One full option share mints 1,000 fungible ERC-20 option slips tradeable down to sub-cent sizing in any EVM wallet."
                 )}
               </p>
             </div>
@@ -224,11 +221,11 @@ export function ClipFractionalPress({
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                onClick={onOpenMint}
+                onClick={onOpenTrade}
                 disabled={!activeSlip}
                 className="px-4 py-2.5 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-40 border border-[#111318] font-mono text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#111318] cursor-pointer"
               >
-                INSPECT MINT CALLDATA
+                TRADE SLIPS ON 4663
               </button>
               <Link
                 href={`/desk?symbol=${encodeURIComponent(sym)}`}
@@ -245,7 +242,7 @@ export function ClipFractionalPress({
             <div className="press-frame relative border border-[#111318] bg-[#FFFFFF] p-2.5 shadow-[6px_6px_0px_#111318]">
               {/* Plate header strip */}
               <div className="flex items-center justify-between px-2 pb-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#525866]">
-                <span>FIG 01 // CLIPFACTORY DIE PRESS</span>
+                <span>FIG 01 // SLIPSFACTORY DIE PRESS</span>
                 <span className="text-[#111318] font-semibold">
                   1 : 1,000 RATIO
                 </span>
@@ -254,36 +251,36 @@ export function ClipFractionalPress({
               <div className="relative border border-[#111318]">
                 <ScrollHalftonePlate
                   src="/plates/vault-press.jpeg"
-                  alt="Isometric voxel diagram of ClipFactory fractional press converting one silver stock share into 1,000 acid-lime ERC-20 option slips"
+                  alt="Isometric voxel diagram of SlipsFactory fractional press converting one stock option share into 1,000 acid-lime ERC-20 option slips"
                   aspectClass="aspect-[16/9]"
                   tone="paper"
                   interactiveTilt
                 />
 
-                {/* Pin 01: RWA Share In (top-left over silver share cube) */}
+                {/* Pin 01: RWA Share In */}
                 <div className="press-pin hidden sm:flex items-center gap-1.5 absolute top-[8%] left-[4%] bg-[#FFFFFF]/95 border border-[#111318] px-2.5 py-1 shadow-[2px_2px_0px_#111318]">
                   <span className="w-2 h-2 bg-[#111318]" />
                   <Decode
                     as="span"
                     speed={22}
-                    text="01 · RWA SHARE IN"
+                    text="01 · USDG / ETH IN"
                     className="font-mono text-[10px] font-semibold uppercase text-[#111318]"
                   />
                 </div>
 
-                {/* Pin 02: Clip Factory Die (top-right over periwinkle hydraulic press) */}
+                {/* Pin 02: Slips Factory Die */}
                 <div className="press-pin hidden sm:flex items-center gap-1.5 absolute top-[14%] right-[4%] bg-[#9482FF] border border-[#111318] px-2.5 py-1 shadow-[2px_2px_0px_#111318]">
                   <span className="w-2 h-2 bg-[#FFFFFF]" />
                   <Decode
                     as="span"
                     speed={22}
                     delay={120}
-                    text="02 · CLIP FACTORY DIE"
+                    text="02 · SLIPS VAULT DIE"
                     className="font-mono text-[10px] font-semibold uppercase text-[#FFFFFF]"
                   />
                 </div>
 
-                {/* Pin 03: 1,000 ERC-20 Slips (bottom-right over lime slip conveyor) */}
+                {/* Pin 03: 1,000 ERC-20 Slips */}
                 <div className="press-pin hidden sm:flex items-center gap-1.5 absolute bottom-[8%] right-[4%] bg-[#B8F83B] border border-[#111318] px-2.5 py-1 shadow-[2px_2px_0px_#111318]">
                   <span className="w-2 h-2 bg-[#111318]" />
                   <Decode
@@ -296,13 +293,13 @@ export function ClipFractionalPress({
                 </div>
               </div>
 
-              {/* Mobile Legend Row (keeps plate completely clean on narrow viewports) */}
+              {/* Mobile Legend Row */}
               <div className="sm:hidden mt-2 grid grid-cols-3 gap-1.5 font-mono text-[9px] font-semibold uppercase">
                 <div className="border border-[#111318] bg-[#F2F3F5] px-1.5 py-1 text-center">
-                  01 SHARE IN
+                  01 ETH / USDG
                 </div>
                 <div className="border border-[#111318] bg-[#9482FF] text-[#FFFFFF] px-1.5 py-1 text-center">
-                  02 DIE PRESS
+                  02 VAULT DIE
                 </div>
                 <div className="border border-[#111318] bg-[#B8F83B] text-[#111318] px-1.5 py-1 text-center">
                   03 1K SLIPS

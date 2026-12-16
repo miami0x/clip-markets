@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 export const alt =
-  "Clip Markets ($CLIP) — Mint Stock Options as Coins · Robinhood Chain 4663";
+  "Slips Market — Fractional Stock Options as ERC-20 Slips · Robinhood Chain 4663";
 export const size = {
   width: 1200,
   height: 630,
@@ -47,19 +47,21 @@ export default function OpenGraphImage() {
             }}
           >
             <div style={{ display: "flex", fontSize: "28px", fontWeight: 700 }}>
-              <span style={{ color: "#7C69FF", marginRight: "10px" }}>CLIP</span>
-              <span style={{ color: "#111318" }}>MARKETS.</span>
+              <span style={{ color: "#7C69FF", marginRight: "10px" }}>
+                SLIPS
+              </span>
+              <span style={{ color: "#111318" }}>MARKET.</span>
             </div>
             <span
               style={{
-                fontSize: "16px",
+                fontSize: "15px",
                 fontWeight: 700,
                 backgroundColor: "#B8F83B",
                 border: "2px solid #111318",
                 padding: "4px 10px",
               }}
             >
-              $CLIP
+              CHAIN 4663
             </span>
           </div>
 
@@ -69,14 +71,16 @@ export default function OpenGraphImage() {
               style={{
                 display: "flex",
                 flexDirection: "column",
-                fontSize: "58px",
+                fontSize: "56px",
                 fontWeight: 700,
                 lineHeight: 1.06,
                 letterSpacing: "-0.03em",
               }}
             >
-              <span>MINT STOCK</span>
-              <span>OPTIONS AS COINS.</span>
+              <span>SLIPS MARKET</span>
+              <span style={{ fontSize: "34px", marginTop: "8px" }}>
+                FRACTIONAL STOCK OPTIONS.
+              </span>
             </div>
             <div
               style={{
@@ -89,9 +93,9 @@ export default function OpenGraphImage() {
               }}
             >
               <span style={{ color: "#7C69FF", fontWeight: 700 }}>
-                ERC-20 fractional stock option slips on Robinhood Chain (4663).
+                1 share = 1,000 tradeable ERC-20 slips · Robinhood Chain 4663
               </span>
-              <span>1 share = 1,000 tradeable slips on Uniswap v4.</span>
+              <span>1-click ETH or USDG execution with real USDG staking yield.</span>
             </div>
           </div>
 
@@ -108,7 +112,7 @@ export default function OpenGraphImage() {
                 fontWeight: 700,
               }}
             >
-              → OPEN DESK
+              → TRADE SLIPS
             </div>
             <div
               style={{
@@ -158,7 +162,7 @@ export default function OpenGraphImage() {
                   backgroundColor: "#B8F83B",
                 }}
               />
-              <span>4663 LIVE</span>
+              <span>4663 ON-CHAIN</span>
             </div>
             <span style={{ color: "#B8F83B" }}>01 // ISO</span>
           </div>
@@ -194,7 +198,7 @@ export default function OpenGraphImage() {
                 }}
               >
                 <span style={{ fontSize: "24px", fontWeight: 700 }}>
-                  cNVDA-131-JAN27
+                  cNVDA-126C
                 </span>
                 <span
                   style={{
@@ -205,7 +209,7 @@ export default function OpenGraphImage() {
                     padding: "4px 10px",
                   }}
                 >
-                  CALL
+                  CALL · LIVE
                 </span>
               </div>
               <div
@@ -235,7 +239,7 @@ export default function OpenGraphImage() {
                     fontWeight: 700,
                   }}
                 >
-                  MINT SLIPS
+                  BUY SLIPS
                 </div>
               </div>
             </div>
@@ -251,22 +255,28 @@ export default function OpenGraphImage() {
             }}
           >
             <div style={{ display: "flex", flexDirection: "column" }}>
-              <span style={{ fontSize: "28px", fontWeight: 700, color: "#B8F83B" }}>
+              <span
+                style={{ fontSize: "28px", fontWeight: 700, color: "#B8F83B" }}
+              >
                 8
               </span>
               <span style={{ fontSize: "13px" }}>LIVE EQUITIES</span>
             </div>
             <div style={{ display: "flex", flexDirection: "column" }}>
-              <span style={{ fontSize: "28px", fontWeight: 700, color: "#B8F83B" }}>
+              <span
+                style={{ fontSize: "28px", fontWeight: 700, color: "#B8F83B" }}
+              >
                 1,000
               </span>
               <span style={{ fontSize: "13px" }}>SLIPS / SHARE</span>
             </div>
             <div style={{ display: "flex", flexDirection: "column" }}>
-              <span style={{ fontSize: "28px", fontWeight: 700, color: "#B8F83B" }}>
+              <span
+                style={{ fontSize: "28px", fontWeight: 700, color: "#B8F83B" }}
+              >
                 24/7
               </span>
-              <span style={{ fontSize: "13px" }}>UNISWAP V4</span>
+              <span style={{ fontSize: "13px" }}>ETH &amp; USDG</span>
             </div>
           </div>
         </div>

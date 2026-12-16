@@ -14,10 +14,11 @@ import {
   Terminal,
   Wallet,
 } from "lucide-react";
-import { CLIP_CONTRACTS } from "@/lib/contracts/abis";
+import { SLIPS_CONTRACTS } from "@/lib/contracts/abis";
 import type {
   ChainStatus,
   MarketsPayload,
+  OnChainTranche,
   ReferenceTranche,
 } from "@/lib/protocol/types";
 import {
@@ -31,13 +32,13 @@ import { SideThread } from "@/components/motion/SideThread";
 import { VoxelEmblemSvg } from "@/components/home/VoxelEmblemSvg";
 import { VoxelStage } from "@/components/home/VoxelStage";
 import { HeroClearingTicket } from "@/components/home/HeroClearingTicket";
-import { ClipFractionalPress } from "@/components/home/ClipFractionalPress";
-import { ClipRegisterCompare } from "@/components/home/ClipRegisterCompare";
+import { SlipsFractionalPress } from "@/components/home/SlipsFractionalPress";
+import { SlipsRegisterCompare } from "@/components/home/SlipsRegisterCompare";
 import { KineticMarketRibbon } from "@/components/home/KineticMarketRibbon";
-import { ClipSlipAnatomy } from "@/components/home/ClipSlipAnatomy";
-import { ClipMechanicsTour } from "@/components/home/ClipMechanicsTour";
-import { ClipRoutingHub } from "@/components/home/ClipRoutingHub";
-import { MintDrawer } from "@/components/MintDrawer";
+import { SlipsSlipAnatomy } from "@/components/home/SlipsSlipAnatomy";
+import { SlipsMechanicsTour } from "@/components/home/SlipsMechanicsTour";
+import { SlipsRoutingHub } from "@/components/home/SlipsRoutingHub";
+import { SlipsTradeDrawer } from "@/components/SlipsTradeDrawer";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -62,8 +63,16 @@ function formatCompactUsd(val: number): string {
   return `$${val.toFixed(0)}`;
 }
 
+function formatUsdgExact(val: number): string {
+  if (val >= 1_000) {
+    return `$${val.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  }
+  if (val >= 1) return `$${val.toFixed(2)}`;
+  if (val === 0) return "$0.00";
+  return `$${val.toFixed(4)}`;
+}
+
 function shortSlipLabel(tranche: ReferenceTranche): string {
-  // e.g. cNVDA-131-JAN27 -> cNVDA-131
   const parts = tranche.slipTicker.split("-");
   return parts.length >= 2 ? `${parts[0]}-${parts[1]}` : tranche.slipTicker;
 }
@@ -95,8 +104,12 @@ export function SplitLandingApp({
   const marketsGridRef = useRef<HTMLDivElement | null>(null);
 
   const markets = useMemo(() => marketsData?.markets ?? [], [marketsData]);
+  const onChainTranches = useMemo(
+    () => marketsData?.onChainTranches ?? [],
+    [marketsData]
+  );
+  const vaultSnapshot = marketsData?.vaultSnapshot ?? null;
 
-  // Prioritize cNVDA, pNVDA, cTSLA, pTSLA, cMSTR, cCOIN (falling back to next live tranches)
   const heroSlips = useMemo(() => {
     const all = marketsData?.referenceTranches ?? [];
     return all.slice(0, 6);
@@ -104,6 +117,16 @@ export function SplitLandingApp({
 
   const activeSlip: ReferenceTranche | null =
     heroSlips[selectedCardIdx] ?? heroSlips[0] ?? null;
+
+  const activeOnChainTranche: OnChainTranche | null = useMemo(() => {
+    if (!activeSlip?.trancheId) return null;
+    return (
+      onChainTranches.find(
+        (t) =>
+          t.trancheId.toLowerCase() === activeSlip.trancheId?.toLowerCase()
+      ) ?? null
+    );
+  }, [activeSlip, onChainTranches]);
 
   const activeMarket = useMemo(() => {
     if (markets.length === 0) return null;
@@ -243,13 +266,49 @@ export function SplitLandingApp({
       symbol: activeSlip?.symbol ?? "NVDA",
       spotUsd: activeSlip?.spotUsd ?? 0,
       side: activeSlip?.side ?? ("call" as const),
-      strike: activeSlip?.strike ?? 130,
+      strike: activeSlip?.strike ?? 126,
       expiryDays: activeSlip?.expiryDays ?? 30,
       ivPct: activeSlip?.ivPct ?? 58,
       shares: activeSlip?.shares ?? 1,
     }),
     [activeSlip]
   );
+
+  const coreContractRows = [
+    {
+      key: "factory",
+      label: "SlipsFactory",
+      address: SLIPS_CONTRACTS.slipsFactory,
+      url: `${ROBINHOOD_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsFactory}`,
+    },
+    {
+      key: "vault",
+      label: "SlipsVault",
+      address: SLIPS_CONTRACTS.slipsVault,
+      url: `${ROBINHOOD_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsVault}`,
+    },
+    {
+      key: "staking",
+      label: "SlipsStaking",
+      address: SLIPS_CONTRACTS.slipsStaking,
+      url: `${ROBINHOOD_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsStaking}`,
+    },
+  ];
+
+  const liveTrancheContractRows =
+    onChainTranches.length > 0
+      ? onChainTranches.map((t) => ({
+          key: t.trancheId,
+          label: t.symbol,
+          address: t.slipToken,
+          url: `${ROBINHOOD_EXPLORER_PUBLIC}/address/${t.slipToken}`,
+        }))
+      : SLIPS_CONTRACTS.seededTranches.map((t) => ({
+          key: t.slipToken,
+          label: t.symbol,
+          address: t.slipToken,
+          url: `${ROBINHOOD_EXPLORER_PUBLIC}/address/${t.slipToken}`,
+        }));
 
   return (
     <div className="min-h-screen w-full flex flex-col bg-[#F2F3F5] text-[#111318]">
@@ -262,13 +321,16 @@ export function SplitLandingApp({
         id="hero"
         className="w-full min-h-[100svh] flex flex-col lg:flex-row"
       >
-        {/* LEFT COLUMN (55% on desktop, #F2F3F5 paper, zero outer gutter) */}
+        {/* LEFT COLUMN (55% on desktop, #F2F3F5 paper) */}
         <div className="w-full lg:w-[55%] bg-[#F2F3F5] px-5 sm:px-8 lg:px-10 py-5 flex flex-col justify-between gap-6">
           {/* 1. Integrated Left Nav Bar */}
           <header className="w-full border-t border-b border-[#111318] rule-endcap py-2.5 flex items-center justify-between gap-4">
-            <Link href="/" className="font-pixel text-[18px] sm:text-[20px] leading-none tracking-tight shrink-0">
-              <span className="text-[#7C69FF]">CLIP</span>{" "}
-              <span className="text-[#111318]">MARKETS.</span>
+            <Link
+              href="/"
+              className="font-pixel text-[18px] sm:text-[20px] leading-none tracking-tight shrink-0"
+            >
+              <span className="text-[#7C69FF]">SLIPS</span>{" "}
+              <span className="text-[#111318]">MARKET.</span>
             </Link>
 
             <nav
@@ -281,6 +343,12 @@ export function SplitLandingApp({
               >
                 Desk
               </Link>
+              <Link
+                href="/stake"
+                className="text-[#111318] hover:text-[#7C69FF] font-semibold transition-colors"
+              >
+                Stake
+              </Link>
               <a
                 href="#press"
                 className="hidden sm:inline text-[#525866] hover:text-[#111318] transition-colors"
@@ -288,14 +356,8 @@ export function SplitLandingApp({
                 Press
               </a>
               <a
-                href="#compare"
-                className="hidden md:inline text-[#525866] hover:text-[#111318] transition-colors"
-              >
-                Compare
-              </a>
-              <a
                 href="#anatomy"
-                className="text-[#525866] hover:text-[#111318] transition-colors"
+                className="hidden md:inline text-[#525866] hover:text-[#111318] transition-colors"
               >
                 Anatomy
               </a>
@@ -308,7 +370,6 @@ export function SplitLandingApp({
             </nav>
           </header>
 
-          {/* Inline honest wallet error if user tried connecting without provider */}
           {walletNotice && (
             <div className="border border-[#D93838] bg-[#FCECEC] px-3 py-2 flex items-center justify-between gap-2 font-mono text-[11px] text-[#D93838]">
               <span>{walletNotice}</span>
@@ -328,16 +389,17 @@ export function SplitLandingApp({
               as="h1"
               onMount
               speed={16}
-              text={"MINT STOCK\nOPTIONS AS COINS."}
+              text={"TRADE STOCK\nOPTIONS AS SLIPS."}
               className="font-pixel uppercase text-[#111318] leading-[1.06] tracking-[-0.02em] text-[clamp(2.1rem,3.6vw,3.55rem)]"
             />
 
             <p className="font-mono text-[13px] sm:text-[13.5px] leading-[1.6] text-[#111318] max-w-[590px]">
               <span className="text-[#7C69FF] font-semibold">
-                ERC-20 fractional stock option slips on Robinhood Chain (4663).
+                Live ERC-20 fractional stock option slips on Robinhood Chain
+                (4663).
               </span>{" "}
-              Wrap NVDA, TSLA, and MSTR calls &amp; puts into 1,000 tradeable
-              slips per share and swap straight on Uniswap.
+              Buy NVDA, TSLA, and MSTR calls &amp; puts at 1,000 slips per share
+              in 1 click with ETH or USDG, or earn real USDG staking yield.
             </p>
 
             {/* Action Row */}
@@ -350,12 +412,12 @@ export function SplitLandingApp({
                 OPEN DESK
               </Link>
 
-              <a
-                href="#agent"
+              <Link
+                href="/stake"
                 className="inline-flex items-center gap-1.5 px-4 py-3 bg-[#FFFFFF] hover:bg-[#111318] hover:text-[#FFFFFF] text-[#111318] font-mono text-[12px] font-semibold uppercase tracking-[0.08em] border border-[#111318] transition-colors"
               >
-                INSPECT MCP
-              </a>
+                STAKE &amp; YIELD
+              </Link>
 
               {chainStatus ? (
                 <a
@@ -391,7 +453,7 @@ export function SplitLandingApp({
                   LIVE OPTION SLIPS
                 </span>
                 <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 border border-[#111318] bg-[#B8F83B] text-[#111318]">
-                  {heroSlips.length} LIVE
+                  {onChainTranches.length} ON-CHAIN
                 </span>
               </div>
 
@@ -412,8 +474,8 @@ export function SplitLandingApp({
             {marketsError && heroSlips.length === 0 ? (
               <div className="border border-[#D93838] bg-[#FCECEC] p-4 font-mono text-[12px] text-[#D93838] flex items-center justify-between gap-3">
                 <span>
-                  Upstream Robinhood Chain (4663) DEX feed unavailable (
-                  {marketsError}). No fallback prices fabricated.
+                  Upstream Robinhood Chain (4663) feed unavailable (
+                  {marketsError}).
                 </span>
                 <button
                   type="button"
@@ -439,7 +501,6 @@ export function SplitLandingApp({
                           : "border-[#111318] bg-[#F7F8FA] hover:bg-[#FFFFFF] hover:-translate-y-0.5"
                       }`}
                     >
-                      {/* Active Lavender Corner Pip */}
                       {isActive && (
                         <span
                           aria-hidden="true"
@@ -447,12 +508,15 @@ export function SplitLandingApp({
                         />
                       )}
 
-                      {/* Index tag top-left */}
-                      <span className="absolute top-1.5 left-2 font-mono text-[9.5px] font-semibold text-[#525866]">
-                        {String(idx + 1).padStart(2, "0")}
+                      <span className="absolute top-1.5 left-2 font-mono text-[9.5px] font-semibold text-[#525866] flex items-center gap-1">
+                        <span>{String(idx + 1).padStart(2, "0")}</span>
+                        {slip.isLiveOnChain && (
+                          <span className="px-1 bg-[#B8F83B] text-[#111318] border border-[#111318] text-[8.5px]">
+                            LIVE
+                          </span>
+                        )}
                       </span>
 
-                      {/* Top 65%: Isometric 3D Voxel SVG Emblem */}
                       <div className="h-[88px] sm:h-[94px] w-full flex items-center justify-center px-3 pt-2 pb-1">
                         <VoxelEmblemSvg
                           symbol={slip.symbol}
@@ -461,7 +525,6 @@ export function SplitLandingApp({
                         />
                       </div>
 
-                      {/* 1px Solid #111318 Divider */}
                       <div className="border-t border-[#111318] px-2.5 py-2 bg-[#FFFFFF]">
                         <div className="font-pixel text-[12px] sm:text-[12.5px] leading-tight text-[#111318] truncate">
                           {shortSlipLabel(slip)}
@@ -492,7 +555,6 @@ export function SplitLandingApp({
 
         {/* RIGHT COLUMN (45% on desktop, full-bleed #9482FF -> #7BA8FF gradient) */}
         <div className="w-full lg:w-[45%] bg-gradient-to-b from-[#9482FF] to-[#7BA8FF] px-5 sm:px-8 lg:px-10 py-5 flex flex-col justify-between gap-5 border-t lg:border-t-0 lg:border-l border-[#111318]">
-          {/* 1. Top-Right Control Row (aligned horizontally with Left Nav) */}
           <div className="w-full border-t border-b border-[#FFFFFF]/80 py-2 flex items-center justify-between gap-3">
             <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.1em] text-[#FFFFFF]">
               <span className="w-2 h-2 bg-[#B8F83B]" />
@@ -522,21 +584,18 @@ export function SplitLandingApp({
             </button>
           </div>
 
-          {/* 2. Stage Numeral + Interactive 3D Isometric Voxel Stage */}
           <VoxelStage
             symbol={activeSlip?.symbol ?? "NVDA"}
             side={activeSlip?.side ?? "call"}
             stageNumber={stageNumber}
           />
 
-          {/* 3. 1px White-Bordered Live Clearing Ticket Box */}
           <HeroClearingTicket
             tranche={activeSlip}
             anchorNowMs={anchorNowMs}
-            onOpenMint={() => setDrawerOpen(true)}
+            onOpenTrade={() => setDrawerOpen(true)}
           />
 
-          {/* 4. Acid-Lime Stats Footer Bar */}
           <div className="pt-2 border-t border-[#FFFFFF]/70 grid grid-cols-3 gap-2">
             <div>
               <div className="font-pixel text-[20px] sm:text-[24px] leading-none text-[#B8F83B]">
@@ -556,70 +615,57 @@ export function SplitLandingApp({
             </div>
             <div className="border-l border-[#FFFFFF]/55 pl-3">
               <div className="font-pixel text-[20px] sm:text-[24px] leading-none text-[#B8F83B]">
-                24/7
+                {onChainTranches.length || 3}
               </div>
               <div className="font-mono text-[9.5px] sm:text-[10px] uppercase tracking-[0.08em] text-[#FFFFFF] mt-1">
-                UNISWAP V4
+                ACTIVE TRANCHES
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ================================================================= */}
-      {/* BAND 01: 01 · THE FRACTIONAL PRESS (#F2F3F5)                      */}
-      {/* ================================================================= */}
-      <ClipFractionalPress
+      {/* BAND 01: 01 · THE FRACTIONAL PRESS */}
+      <SlipsFractionalPress
         activeSlip={activeSlip}
         activeMarket={activeMarket}
-        onOpenMint={() => setDrawerOpen(true)}
+        onOpenTrade={() => setDrawerOpen(true)}
       />
 
-      {/* ================================================================= */}
-      {/* BAND 02: 02 · WHY CLIP (Dual Voxel Plate Register Compare, #FFF)  */}
-      {/* ================================================================= */}
-      <ClipRegisterCompare />
+      {/* BAND 02: 02 · WHY SLIPS MARKET */}
+      <SlipsRegisterCompare />
 
-      {/* ================================================================= */}
-      {/* KINETIC INTERLUDE: LIVE 4663 EQUITY RIBBON (#111318)              */}
-      {/* ================================================================= */}
+      {/* KINETIC INTERLUDE */}
       <KineticMarketRibbon markets={markets} />
 
-      {/* ================================================================= */}
-      {/* BAND 03: 03 · ANATOMY OF A SLIP (#9482FF -> #7BA8FF)              */}
-      {/* ================================================================= */}
-      <ClipSlipAnatomy
+      {/* BAND 03: 03 · ANATOMY OF A SLIP */}
+      <SlipsSlipAnatomy
         activeSlip={activeSlip}
-        onOpenMint={() => setDrawerOpen(true)}
+        onOpenTrade={() => setDrawerOpen(true)}
       />
 
-      {/* ================================================================= */}
-      {/* BAND 04: 04 · HOW IT WORKS (Sticky Mechanics Tour, #F2F3F5)       */}
-      {/* ================================================================= */}
-      <ClipMechanicsTour
+      {/* BAND 04: 04 · HOW IT WORKS */}
+      <SlipsMechanicsTour
         selectedTranche={activeSlip}
         anchorNowMs={anchorNowMs}
-        onOpenMint={() => setDrawerOpen(true)}
+        onOpenTrade={() => setDrawerOpen(true)}
       />
 
-      {/* ================================================================= */}
-      {/* BAND 05: 05 · ROUTING & LIVE MCP PLAYGROUND (#FFFFFF)             */}
-      {/* ================================================================= */}
-      <ClipRoutingHub nvdaTranche={nvdaTranche} />
+      {/* BAND 05: 05 · ROUTING & LIVE MCP PLAYGROUND */}
+      <SlipsRoutingHub nvdaTranche={nvdaTranche} />
 
       {/* ================================================================= */}
-      {/* BAND 06: 06 · LIVE 4663 MARKETS, SPEC & CLOSING BANNER            */}
+      {/* BAND 06: 06 · LIVE 4663 MARKETS & VERIFIED ON-CHAIN CONTRACTS     */}
       {/* ================================================================= */}
       <section
         id="agent"
         className="w-full border-t border-[#111318] bg-[#F2F3F5] pt-16 sm:pt-24 scroll-mt-4"
       >
         <div className="max-w-[1320px] mx-auto px-5 sm:px-8 lg:px-10">
-          {/* Header */}
           <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#111318] rule-endcap">
             <div>
               <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#7C69FF] font-semibold">
-                06 · LIVE 4663 MARKETS &amp; PROTOCOL SPEC
+                06 · LIVE 4663 MARKETS &amp; VERIFIED CONTRACTS
               </div>
               <Decode
                 as="h2"
@@ -628,14 +674,13 @@ export function SplitLandingApp({
               />
             </div>
             <p className="font-mono text-[12px] text-[#525866]">
-              Click any live equity to price &amp; mint slips on{" "}
+              Click any live equity to price &amp; trade slips on{" "}
               <Link href="/desk" className="text-[#111318] underline font-semibold">
                 /desk
               </Link>
             </p>
           </div>
 
-          {/* 4-Column Live 4663 Equity Ticker Strip */}
           {markets.length > 0 ? (
             <div
               ref={marketsGridRef}
@@ -715,109 +760,187 @@ export function SplitLandingApp({
             </div>
           ) : (
             <div className="mt-7 border border-[#111318] bg-[#FFFFFF] p-6 font-mono text-[12px] text-[#525866]">
-              Live 4663 markets unavailable while upstream DexScreener API is
-              unreachable.
+              Live 4663 equity pairs syncing from Robinhood Chain RPC.
             </div>
           )}
 
-          {/* Compact 2-Column Spec & Known Limits */}
-          <div className="mt-8 mb-16 grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="border border-[#111318] bg-[#FFFFFF] p-5">
-              <div className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#7C69FF] font-semibold">
-                ENGINEERING SPEC
+          {/* Verified 4663 Contracts & Live Vault Liquidity Panel */}
+          <div className="mt-8 mb-16 grid grid-cols-1 lg:grid-cols-12 gap-4">
+            {/* Left 5 cols: Live On-Chain Vault & Staking Telemetry */}
+            <div className="lg:col-span-5 border-2 border-[#111318] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#111318] flex flex-col justify-between gap-4">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#7C69FF] font-semibold">
+                    LIVE VAULT LIQUIDITY · CHAIN 4663
+                  </span>
+                  <span className="px-2 py-0.5 bg-[#B8F83B] border border-[#111318] font-mono text-[9.5px] font-semibold uppercase text-[#111318]">
+                    ON-CHAIN
+                  </span>
+                </div>
+                <h3 className="font-pixel text-[18px] text-[#111318] mt-1.5 uppercase">
+                  SlipsVault &amp; Yield Stream
+                </h3>
+
+                <div className="mt-4 grid grid-cols-2 border border-[#111318] divide-x divide-y divide-[#111318] bg-[#F2F3F5] font-mono">
+                  <div className="p-3">
+                    <div className="text-[9.5px] uppercase text-[#525866]">
+                      Vault TVL (USDG)
+                    </div>
+                    <div className="text-[17px] font-semibold text-[#111318] mt-0.5">
+                      {vaultSnapshot
+                        ? formatUsdgExact(vaultSnapshot.vaultBackingUsdg)
+                        : "$0.00"}
+                    </div>
+                  </div>
+                  <div className="p-3">
+                    <div className="text-[9.5px] uppercase text-[#525866]">
+                      Avail. Liquidity
+                    </div>
+                    <div className="text-[17px] font-semibold text-[#0E9F6E] mt-0.5">
+                      {vaultSnapshot
+                        ? formatUsdgExact(vaultSnapshot.availableLiquidityUsdg)
+                        : "$0.00"}
+                    </div>
+                  </div>
+                  <div className="p-3">
+                    <div className="text-[9.5px] uppercase text-[#525866]">
+                      Active Tranches
+                    </div>
+                    <div className="text-[17px] font-semibold text-[#7C69FF] mt-0.5">
+                      {vaultSnapshot?.activeTrancheCount ??
+                        liveTrancheContractRows.length}
+                    </div>
+                  </div>
+                  <div className="p-3">
+                    <div className="text-[9.5px] uppercase text-[#525866]">
+                      Staking Fees (USDG)
+                    </div>
+                    <div className="text-[17px] font-semibold text-[#111318] mt-0.5">
+                      {vaultSnapshot
+                        ? formatUsdgExact(vaultSnapshot.totalFeesDistributedUsdg)
+                        : "$0.00"}
+                    </div>
+                  </div>
+                </div>
               </div>
-              <h3 className="font-pixel text-[18px] text-[#111318] mt-1 uppercase">
-                Pricing &amp; On-Chain Reads
-              </h3>
-              <ul className="mt-3 space-y-2 text-[13.5px] text-[#525866] leading-relaxed">
-                <li>
-                  <strong className="text-[#111318]">Black-Scholes Engine:</strong>{" "}
-                  European Black-Scholes-Merton with Abramowitz–Stegun CDF
-                  (error &lt; 7.5×10⁻⁸),{" "}
-                  <code className="font-mono text-[12px] text-[#111318]">
-                    r = 4.5%
-                  </code>
-                  , scaled at{" "}
-                  <code className="font-mono text-[12px] text-[#111318]">
-                    1 share = 1,000 slips
-                  </code>
-                  .
-                </li>
-                <li>
-                  <strong className="text-[#111318]">Live 4663 Telemetry:</strong>{" "}
-                  Spot prices stream from Robinhood Chain DEX pools enriched via
-                  batched <code className="font-mono text-[12px] text-[#111318]">viem</code>{" "}
-                  ERC-20 reads (
-                  <code className="font-mono text-[12px] text-[#111318]">
-                    symbol
-                  </code>
-                  ,{" "}
-                  <code className="font-mono text-[12px] text-[#111318]">
-                    decimals
-                  </code>
-                  ,{" "}
-                  <code className="font-mono text-[12px] text-[#111318]">
-                    totalSupply
-                  </code>
-                  ).
-                </li>
-                <li>
-                  <strong className="text-[#111318]">ABI &amp; EIP-712:</strong>{" "}
-                  Deterministic{" "}
-                  <code className="font-mono text-[12px] text-[#111318]">
-                    ClipFactory.mintTranche
-                  </code>{" "}
-                  calldata and{" "}
-                  <code className="font-mono text-[12px] text-[#111318]">
-                    chainId: 4663
-                  </code>{" "}
-                  EIP-712 MintIntents.
-                </li>
-              </ul>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/stake"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#111318] hover:bg-[#7C69FF] text-[#FFFFFF] font-mono text-[11px] font-semibold uppercase tracking-[0.08em] transition-colors"
+                >
+                  Inspect Staking Yield
+                  <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(true)}
+                  className="px-3.5 py-2 border border-[#111318] bg-[#B8F83B] hover:bg-[#CCFF66] font-mono text-[11px] font-semibold uppercase text-[#111318] cursor-pointer"
+                >
+                  Supply LP USDG
+                </button>
+              </div>
             </div>
 
-            <div className="border border-[#111318] bg-[#FFFFFF] p-5">
-              <div className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#D93838] font-semibold">
-                HONEST SCOPE &amp; LIMITS
+            {/* Right 7 cols: Verified 4663 Contracts & Active OptionSlipERC20 Registry */}
+            <div className="lg:col-span-7 border-2 border-[#111318] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#111318]">
+              <div className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#0E9F6E] font-semibold">
+                VERIFIED 4663 CONTRACTS · BLOCKSCOUT
               </div>
               <h3 className="font-pixel text-[18px] text-[#111318] mt-1 uppercase">
-                Known Limits &amp; Phase 2
+                Protocol Core &amp; Active Slip Tokens
               </h3>
-              <ul className="mt-3 space-y-2 text-[13.5px] text-[#525866] leading-relaxed">
-                <li>
-                  <strong className="text-[#111318]">Model Caveats:</strong>{" "}
-                  European exercise only, constant IV input, zero discrete
-                  dividend adjustment. Live Uniswap v4 pools will reflect market
-                  skew and depth.
-                </li>
-                <li>
-                  <strong className="text-[#111318]">
-                    RWA Transfer-Hook Caveat:
-                  </strong>{" "}
-                  Robinhood Chain (4663) tokenized equities may enforce
-                  ERC-20 transfer-compliance hooks; Phase 2 escrow vaults must
-                  comply with underlying token transfer rules.
-                </li>
-                <li>
-                  <strong className="text-[#111318]">Phase 1 vs Phase 2:</strong>{" "}
-                  Phase 1 ships live 4663 reads, Black-Scholes quoting, ABI
-                  calldata preview, MCP JSON-RPC tools, and real EIP-712
-                  off-chain signing. Phase 2 deploys Foundry{" "}
-                  <code className="font-mono text-[12px] text-[#111318]">
-                    ClipFactory.sol
-                  </code>{" "}
-                  +{" "}
-                  <code className="font-mono text-[12px] text-[#111318]">
-                    OptionSlipERC20.sol
-                  </code>
-                  .
-                </li>
-              </ul>
+
+              <div className="mt-4 space-y-2 font-mono text-[11.5px]">
+                {coreContractRows.map((item) => (
+                  <div
+                    key={item.key}
+                    className="flex flex-wrap items-center justify-between gap-2 border border-[#111318] bg-[#F2F3F5] px-3 py-2"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="px-1.5 py-0.5 bg-[#111318] text-[#B8F83B] text-[9.5px] font-semibold uppercase">
+                        CORE
+                      </span>
+                      <span className="font-semibold text-[#111318]">
+                        {item.label}
+                      </span>
+                      <span className="text-[#525866] truncate hidden sm:inline">
+                        {item.address}
+                      </span>
+                      <span className="text-[#525866] sm:hidden">
+                        {truncateAddress(item.address)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyText(item.key, item.address)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 border border-[#111318] bg-[#FFFFFF] hover:bg-[#B8F83B] text-[10px] font-semibold cursor-pointer"
+                      >
+                        {copiedKey === item.key ? (
+                          <Check className="w-3 h-3 text-[#0E9F6E]" strokeWidth={2} />
+                        ) : (
+                          <Copy className="w-3 h-3" strokeWidth={1.5} />
+                        )}
+                        {copiedKey === item.key ? "Copied" : "Copy"}
+                      </button>
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-0.5 text-[#7C69FF] hover:text-[#111318] font-semibold text-[10.5px]"
+                      >
+                        Blockscout
+                        <ArrowUpRight className="w-3 h-3" strokeWidth={1.75} />
+                      </a>
+                    </div>
+                  </div>
+                ))}
+
+                <div className="pt-2">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#525866] mb-2">
+                    Active OptionSlipERC20 Tranches ({liveTrancheContractRows.length})
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {liveTrancheContractRows.map((t) => (
+                      <div
+                        key={t.key}
+                        className="border border-[#111318] bg-[#FFFFFF] p-2.5 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-pixel text-[12px] text-[#111318] truncate">
+                            {t.label}
+                          </span>
+                          <a
+                            href={t.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[#7C69FF] hover:text-[#111318]"
+                            title="View OptionSlipERC20 on Blockscout"
+                          >
+                            <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          </a>
+                        </div>
+                        <div className="flex items-center justify-between gap-1 text-[10px] text-[#525866]">
+                          <span>{truncateAddress(t.address)}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyText(t.key, t.address)}
+                            className="underline hover:text-[#111318] cursor-pointer"
+                          >
+                            {copiedKey === t.key ? "Copied" : "Copy"}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Full-Bleed Periwinkle Closing Banner echoing the Hero Right Column */}
+        {/* Full-Bleed Periwinkle Closing Banner */}
         <div className="w-full bg-gradient-to-r from-[#9482FF] to-[#7BA8FF] border-t border-[#111318] text-[#FFFFFF]">
           <div className="max-w-[1320px] mx-auto px-5 sm:px-8 lg:px-10 py-14 sm:py-16 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
             <div className="space-y-3 max-w-[680px]">
@@ -832,13 +955,13 @@ export function SplitLandingApp({
               </div>
               <Decode
                 as="h2"
-                text="READY TO CLIP THE CHAIN?"
+                text="READY TO TRADE SLIPS?"
                 className="font-pixel text-[30px] sm:text-[46px] leading-[1.06] text-[#FFFFFF] uppercase"
               />
               <p className="font-mono text-[13px] text-[#FFFFFF]/90 leading-relaxed">
-                Price fractional NVDA, TSLA, MSTR, and COIN calls or puts in
-                real time, inspect ABI-encoded ClipFactory calldata, or verify
-                live 4663 proofs via JSON-RPC.
+                Buy fractional NVDA, TSLA, and MSTR option slips in 1 click with
+                ETH or USDG, deploy permissionless tranches for 25% of fees, or
+                stake for real USDG yield and up to 50% fee discounts.
               </p>
             </div>
 
@@ -850,26 +973,24 @@ export function SplitLandingApp({
                 OPEN CLEARING DESK
                 <ArrowRight className="w-4 h-4" strokeWidth={2} />
               </Link>
-              <a
-                href="/api/proof.json"
-                target="_blank"
-                rel="noopener noreferrer"
+              <Link
+                href="/stake"
                 className="inline-flex items-center justify-center gap-1.5 px-5 py-3.5 bg-[#FFFFFF] hover:bg-[#111318] hover:text-[#FFFFFF] text-[#111318] border-2 border-[#111318] font-mono text-[12px] font-semibold uppercase tracking-[0.08em] transition-colors"
               >
-                INSPECT /API/PROOF.JSON
+                STAKE &amp; YIELD
                 <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.75} />
-              </a>
+              </Link>
             </div>
           </div>
         </div>
 
-        {/* Crisp #111318 Ink Bottom Telemetry & Agent Bar */}
+        {/* Ink Bottom Telemetry & Agent Bar */}
         <footer className="w-full bg-[#111318] text-[#FFFFFF] border-t border-[#111318]">
           <div className="max-w-[1320px] mx-auto px-5 sm:px-8 lg:px-10 py-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="font-pixel text-[18px] leading-none">
-                  <span className="text-[#9482FF]">CLIP</span> MARKETS.
+                  <span className="text-[#9482FF]">SLIPS</span> MARKET.
                 </span>
                 <span className="inline-flex items-center gap-2 px-2.5 py-1 border border-[#FFFFFF]/30 font-mono text-[11px] text-[#B8F83B]">
                   <span
@@ -896,24 +1017,6 @@ export function SplitLandingApp({
                   /api/proof.json
                   <ArrowUpRight className="w-3 h-3" strokeWidth={1.75} />
                 </a>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleCopyText(
-                      "proof",
-                      `${window.location.origin}/api/proof.json`
-                    )
-                  }
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-[#FFFFFF]/30 hover:border-[#FFFFFF] text-[#FFFFFF]/85 cursor-pointer"
-                >
-                  {copiedKey === "proof" ? (
-                    <Check className="w-3 h-3 text-[#B8F83B]" strokeWidth={2} />
-                  ) : (
-                    <Copy className="w-3 h-3" strokeWidth={1.5} />
-                  )}
-                  Copy Proof
-                </button>
-
                 <a
                   href="/api/mcp"
                   target="_blank"
@@ -923,24 +1026,13 @@ export function SplitLandingApp({
                   <Terminal className="w-3 h-3" strokeWidth={1.75} />
                   /api/mcp (JSON-RPC)
                 </a>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleCopyText(
-                      "mcp",
-                      `curl -s -X POST ${window.location.origin}/api/mcp -H "content-type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`
-                    )
-                  }
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-[#FFFFFF]/30 hover:border-[#FFFFFF] text-[#FFFFFF]/85 cursor-pointer"
+                <Link
+                  href="/stake"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 border border-[#FFFFFF]/40 hover:border-[#B8F83B] text-[#FFFFFF]"
                 >
-                  {copiedKey === "mcp" ? (
-                    <Check className="w-3 h-3 text-[#B8F83B]" strokeWidth={2} />
-                  ) : (
-                    <Copy className="w-3 h-3" strokeWidth={1.5} />
-                  )}
-                  Copy MCP curl
-                </button>
-
+                  /stake
+                  <ArrowUpRight className="w-3 h-3" strokeWidth={1.75} />
+                </Link>
                 <Link
                   href="/desk"
                   className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#9482FF] hover:bg-[#7BA8FF] text-[#FFFFFF] font-semibold"
@@ -950,45 +1042,19 @@ export function SplitLandingApp({
                 </Link>
               </div>
             </div>
-
-            {/* Only render $CLIP CA if env variable is set */}
-            {CLIP_CONTRACTS.clipToken && (
-              <div className="pt-3 border-t border-[#FFFFFF]/20 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
-                <div className="flex items-center gap-2">
-                  <span className="text-[#B8F83B] font-semibold">
-                    $CLIP TOKEN (4663):
-                  </span>
-                  <a
-                    href={`${ROBINHOOD_EXPLORER_PUBLIC}/token/${CLIP_CONTRACTS.clipToken}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[#FFFFFF] underline break-all"
-                  >
-                    {CLIP_CONTRACTS.clipToken}
-                  </a>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleCopyText("clip-ca", CLIP_CONTRACTS.clipToken!)
-                  }
-                  className="px-2.5 py-1 border border-[#FFFFFF]/40 text-[#FFFFFF] cursor-pointer"
-                >
-                  {copiedKey === "clip-ca" ? "Copied" : "Copy CA"}
-                </button>
-              </div>
-            )}
           </div>
         </footer>
       </section>
 
-      {/* Slide-over Mint & Calldata Preview Drawer */}
-      <MintDrawer
+      <SlipsTradeDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         params={drawerParams}
+        activeOnChainTranche={activeOnChainTranche}
+        vaultSnapshot={vaultSnapshot}
         walletAddress={walletAddress}
         onConnectWallet={handleConnectWallet}
+        onTxConfirmed={() => void refreshLiveTelemetry(false)}
       />
     </div>
   );

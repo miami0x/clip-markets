@@ -6,15 +6,17 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowUpRight } from "lucide-react";
 import type { ReferenceTranche } from "@/lib/protocol/types";
+import { SLIPS_CONTRACTS } from "@/lib/contracts/abis";
+import { truncateAddress } from "@/lib/wallet/robinhoodWallet";
 import { Decode } from "@/components/motion/Decode";
 import { Odometer } from "@/components/motion/Odometer";
 import { ScrollHalftonePlate } from "@/components/motion/ScrollHalftonePlate";
 
 gsap.registerPlugin(ScrollTrigger);
 
-interface ClipSlipAnatomyProps {
+interface SlipsSlipAnatomyProps {
   activeSlip: ReferenceTranche | null;
-  onOpenMint: () => void;
+  onOpenTrade: () => void;
 }
 
 const LAYER_BRACKETS = [
@@ -52,16 +54,15 @@ const LAYER_BRACKETS = [
   },
 ] as const;
 
-export function ClipSlipAnatomy({
+export function SlipsSlipAnatomy({
   activeSlip,
-  onOpenMint,
-}: ClipSlipAnatomyProps) {
+  onOpenTrade,
+}: SlipsSlipAnatomyProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const imgStageRef = useRef<HTMLDivElement | null>(null);
   const cardRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [activeLayer, setActiveLayer] = useState(0);
 
-  // GSAP ScrollTrigger sync across the 4 dissection beats on desktop
   useEffect(() => {
     const section = sectionRef.current;
     if (!section) return;
@@ -82,7 +83,6 @@ export function ClipSlipAnatomy({
     return () => ctx.revert();
   }, []);
 
-  // Subtle GSAP focus pan/scale on the exploded cartridge stage when activeLayer changes
   useEffect(() => {
     const stage = imgStageRef.current;
     if (!stage) return;
@@ -99,22 +99,22 @@ export function ClipSlipAnatomy({
 
   const bracket = LAYER_BRACKETS[activeLayer] ?? LAYER_BRACKETS[0];
   const sym = activeSlip?.symbol ?? "NVDA";
-  const ticker = activeSlip?.slipTicker ?? "cNVDA-131-JAN27";
+  const ticker = activeSlip?.slipTicker ?? "cNVDA-126C";
   const spotStr = activeSlip ? `$${activeSlip.spotUsd.toFixed(2)}` : "N/A";
   const strikeStr = activeSlip ? `$${activeSlip.strike.toFixed(2)}` : "N/A";
-  const fairSlipStr = activeSlip ? `$${activeSlip.pricePerSlip.toFixed(4)}` : "N/A";
-  const collateralText = activeSlip
-    ? activeSlip.side === "call"
-      ? `1.00 ${activeSlip.symbol} (~$${activeSlip.spotUsd.toFixed(2)})`
-      : `$${activeSlip.strike.toFixed(2)} USDG / share`
-    : "100% escrowed collateral";
+  const fairSlipStr = activeSlip
+    ? `$${activeSlip.pricePerSlip.toFixed(4)}`
+    : "N/A";
+  const backingText = activeSlip?.maxPayoutPerShareUsd
+    ? `$${activeSlip.maxPayoutPerShareUsd.toFixed(0)} USDG max payout / share`
+    : "100% USDG-reserved collateral";
 
   const layers = [
     {
       num: "01",
       tag: "ERC-20 SHELL",
-      title: "Fungible Standard Token Wrapper",
-      desc: `Every minted slip (${ticker}) conforms strictly to ERC-20. Hold it in Rabby or MetaMask, provide concentrated Uniswap v4 liquidity, or route through any EVM aggregator on Robinhood Chain 4663.`,
+      title: "Zero-Tax Standard Token Wrapper",
+      desc: `Every minted slip (${ticker}) conforms strictly to OpenZeppelin ERC-20 with zero transfer tax and zero hooks. Hold it in MetaMask, Rabby, or Robinhood Wallet, LP on Uniswap, or route through any EVM aggregator on Chain 4663.`,
       readout: (
         <div className="mt-3 flex flex-wrap items-center gap-2 font-mono text-[11px]">
           <span className="px-2 py-0.5 bg-[#111318] text-[#B8F83B] font-semibold">
@@ -123,14 +123,19 @@ export function ClipSlipAnatomy({
           <span className="px-2 py-0.5 border border-[#111318] bg-[#F2F3F5] text-[#111318]">
             ERC-20 · 18 DECIMALS
           </span>
+          {activeSlip?.slipToken && (
+            <span className="px-2 py-0.5 border border-[#111318] bg-[#FFFFFF] text-[#7C69FF] font-semibold">
+              {truncateAddress(activeSlip.slipToken)}
+            </span>
+          )}
         </div>
       ),
     },
     {
       num: "02",
       tag: "STRIKE & EXPIRY CORE",
-      title: "Live Black-Scholes Fair Pricing",
-      desc: "Each slip encodes an immutable strike (8-decimal uint256) and UTC 21:00 settlement timestamp. Fair value updates continuously against live 4663 DEX spot prices.",
+      title: "Live On-Chain & Black-Scholes Pricing",
+      desc: "Each slip encodes an immutable strike (8-decimal uint256) and block.timestamp expiry. Quotes track live Robinhood Chain 4663 spot prices with built-in staleness guards.",
       readout: (
         <div className="mt-3 grid grid-cols-3 border border-[#111318] bg-[#F2F3F5] divide-x divide-[#111318] font-mono text-[11px]">
           <div className="p-2">
@@ -146,7 +151,7 @@ export function ClipSlipAnatomy({
             </div>
           </div>
           <div className="p-2">
-            <div className="text-[9px] text-[#525866] uppercase">Fair Slip</div>
+            <div className="text-[9px] text-[#525866] uppercase">Mark Slip</div>
             <div className="font-semibold text-[#0E9F6E] mt-0.5">
               <Odometer value={fairSlipStr} />
             </div>
@@ -157,24 +162,24 @@ export function ClipSlipAnatomy({
     {
       num: "03",
       tag: "1:1,000 FRACTIONAL MATH",
-      title: "Sub-Cent Retail Sizing & Escrow",
-      desc: "One underlying equity share mints 1,000 slips, cutting minimum ticket size by 1,000x while keeping 100% physical share or USDG strike collateral locked inside the vault.",
+      title: "Sub-Cent Retail Sizing & Solvency",
+      desc: "One option share equals 1,000 slips, cutting minimum ticket size by 1,000x while keeping 100% of maximum USDG payout reserved inside SlipsVault on Chain 4663.",
       readout: (
         <div className="mt-3 border border-[#111318] bg-[#F2F3F5] px-3 py-2 font-mono text-[11px] flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[#525866]">ESCROWED COLLATERAL:</span>
-          <span className="font-semibold text-[#111318]">{collateralText}</span>
+          <span className="text-[#525866]">SOLVENCY BACKING:</span>
+          <span className="font-semibold text-[#111318]">{backingText}</span>
         </div>
       ),
     },
     {
       num: "04",
       tag: "4663 SETTLEMENT PINS",
-      title: "Deterministic ClipFactory ABI",
-      desc: "European expiry exercise burns in-the-money slips for underlying stock or USDG strike payout, bound to ClipFactory.mintTranche selector 0x973c67b8 and EIP-712 chainId 4663.",
+      title: "Live SlipsVault & SlipsStaking Router",
+      desc: "Buy in 1 click with ETH (via SwapRouter02) or USDG, exit early via cashOutSlips, or exercise after settlement. Protocol fees stream 25% to tranche creators and 75% in real USDG to SlipsStaking.",
       readout: (
         <div className="mt-3 border border-[#111318] bg-[#111318] text-[#B8F83B] px-3 py-2 font-mono text-[11px] flex items-center justify-between gap-2">
-          <span>mintTranche(address,bool,uint256,uint64,uint256)</span>
-          <span className="text-[#FFFFFF] shrink-0">0x973c67b8</span>
+          <span>SlipsVault ({truncateAddress(SLIPS_CONTRACTS.slipsVault)})</span>
+          <span className="text-[#FFFFFF] shrink-0">CHAIN 4663</span>
         </div>
       ),
     },
@@ -205,7 +210,7 @@ export function ClipSlipAnatomy({
           </div>
           <p className="font-mono text-[12px] text-[#FFFFFF]/90 max-w-[430px]">
             Scroll or select any cartridge layer to inspect how an ERC-20 option
-            slip encapsulates collateral, Black-Scholes pricing, and 4663
+            slip encapsulates solvency reserves, live quotes, and 4663
             settlement pins.
           </p>
         </div>
@@ -233,13 +238,11 @@ export function ClipSlipAnatomy({
           {/* Left Sticky Visual Stage */}
           <div className="lg:col-span-6 lg:sticky lg:top-10">
             <div className="relative border border-[#FFFFFF] bg-[#FFFFFF]/12 p-3">
-              {/* Signature top-right 6x6 white square end-cap */}
               <span
                 aria-hidden="true"
                 className="absolute -top-[3px] -right-[3px] w-[6px] h-[6px] bg-[#FFFFFF]"
               />
 
-              {/* Stage HUD header */}
               <div className="flex items-center justify-between pb-2.5 px-1 font-mono text-[10.5px] uppercase tracking-[0.12em]">
                 <span className="text-[#FFFFFF] font-semibold">
                   DISSECTION // {bracket.code}
@@ -249,7 +252,6 @@ export function ClipSlipAnatomy({
                 </span>
               </div>
 
-              {/* Exploded Cartridge Plate + Active Laser-Hairline Bracket */}
               <div className="relative overflow-hidden border border-[#FFFFFF]/80 bg-[#C7C4FA]">
                 <div
                   ref={imgStageRef}
@@ -257,13 +259,12 @@ export function ClipSlipAnatomy({
                 >
                   <ScrollHalftonePlate
                     src="/plates/slip-anatomy.jpeg"
-                    alt="Exploded four-layer isometric voxel anatomy of a Clip Markets ERC-20 option slip cartridge"
+                    alt="Exploded four-layer isometric voxel anatomy of a Slips Market ERC-20 option slip cartridge"
                     aspectClass="aspect-[4/3]"
                     tone="periwinkle"
                   />
                 </div>
 
-                {/* Active #B8F83B Laser-Hairline Bracket tracking the selected layer */}
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute left-[12%] right-[12%] border-2 border-[#B8F83B] transition-all duration-500 ease-out"
@@ -282,15 +283,14 @@ export function ClipSlipAnatomy({
                 </div>
               </div>
 
-              {/* Bottom Action Strip */}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
                 <button
                   type="button"
-                  onClick={onOpenMint}
+                  onClick={onOpenTrade}
                   disabled={!activeSlip}
                   className="px-4 py-2.5 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-50 border border-[#111318] font-mono text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#111318] cursor-pointer"
                 >
-                  INSPECT CALLDATA &amp; MINT
+                  TRADE OR MINT SLIPS
                 </button>
                 <Link
                   href={`/desk?symbol=${encodeURIComponent(sym)}`}

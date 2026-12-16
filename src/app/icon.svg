@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <defs>
-    <linearGradient id="clip-peri" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="slips-peri" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#9482FF"/>
       <stop offset="100%" stop-color="#7BA8FF"/>
     </linearGradient>
   </defs>
   <!-- 55/45 split daylight + periwinkle square badge (0px radius) -->
   <rect x="0" y="0" width="35" height="64" fill="#F2F3F5"/>
-  <rect x="35" y="0" width="29" height="64" fill="url(#clip-peri)"/>
+  <rect x="35" y="0" width="29" height="64" fill="url(#slips-peri)"/>
   <rect x="1.5" y="1.5" width="61" height="61" fill="none" stroke="#111318" stroke-width="3"/>
   <line x1="35" y1="0" x2="35" y2="64" stroke="#111318" stroke-width="2.5"/>
   <!-- Isometric voxel cube across the split -->

@@ -1,6 +1,6 @@
 import { connection, NextRequest, NextResponse } from "next/server";
 import {
-  clipProtocolAdapter,
+  slipsProtocolAdapter,
   UpstreamUnavailableError,
 } from "@/lib/protocol/adapter";
 import { validateQuoteInput } from "@/lib/protocol/validateQuote";
@@ -12,7 +12,7 @@ async function handleQuote(rawInput: Record<string, unknown>) {
   }
 
   try {
-    const result = await clipProtocolAdapter.buildQuote(validated.data);
+    const result = await slipsProtocolAdapter.buildQuote(validated.data);
     return NextResponse.json(result, {
       status: 200,
       headers: {

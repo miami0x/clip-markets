@@ -42,3 +42,9 @@ next-env.d.ts
 
 # Local design references
 _ref/
+
+# Foundry contracts build artifacts & dependencies
+contracts/cache/
+contracts/out/
+contracts/broadcast/
+contracts/lib/

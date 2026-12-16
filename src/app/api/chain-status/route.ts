@@ -1,15 +1,15 @@
 import { connection, NextResponse } from "next/server";
 import {
-  clipProtocolAdapter,
   ROBINHOOD_CHAIN_ID,
   ROBINHOOD_EXPLORER_URL,
+  slipsProtocolAdapter,
   UpstreamUnavailableError,
 } from "@/lib/protocol/adapter";
 
 export async function GET() {
   await connection();
   try {
-    const status = await clipProtocolAdapter.getChainStatus();
+    const status = await slipsProtocolAdapter.getChainStatus();
     return NextResponse.json(status, {
       status: 200,
       headers: {

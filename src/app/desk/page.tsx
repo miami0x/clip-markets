@@ -1,19 +1,19 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { clipProtocolAdapter } from "@/lib/protocol/adapter";
+import { slipsProtocolAdapter } from "@/lib/protocol/adapter";
 import { ClearingDeskApp } from "@/components/ClearingDeskApp";
 
 export const metadata: Metadata = {
-  title: "Clearing Desk — Clip Markets ($CLIP)",
+  title: "Clearing Desk — Slips Market",
   description:
-    "Live Black-Scholes fractional option slip pricer, interactive payoff curve, Greeks strip, ABI calldata preview, and EIP-712 MintIntent signer on Robinhood Chain (4663).",
+    "Live Black-Scholes fractional option slip pricer, interactive payoff curve, Greeks strip, and live Robinhood Chain (4663) ETH & USDG execution.",
 };
 
 async function loadDeskData() {
   const [chainRes, marketsRes] = await Promise.allSettled([
-    clipProtocolAdapter.getChainStatus(),
-    clipProtocolAdapter.getMarkets(),
+    slipsProtocolAdapter.getChainStatus(),
+    slipsProtocolAdapter.getMarkets(),
   ]);
 
   const initialChainStatus =
@@ -37,8 +37,8 @@ async function loadDeskData() {
   const anchorNowMs = initialMarkets
     ? Date.parse(initialMarkets.fetchedAt)
     : initialChainStatus
-    ? Date.parse(initialChainStatus.fetchedAt)
-    : new Date().getTime();
+      ? Date.parse(initialChainStatus.fetchedAt)
+      : new Date().getTime();
 
   return {
     initialChainStatus,
@@ -80,7 +80,7 @@ function DeskFallback() {
       <header className="border-b border-[#111318] bg-[#FFFFFF] h-[56px] flex items-center px-6">
         <div className="max-w-[1320px] w-full mx-auto flex items-center justify-between">
           <span className="font-pixel text-[19px]">
-            <span className="text-[#7C69FF]">CLIP</span> MARKETS.
+            <span className="text-[#7C69FF]">SLIPS</span> MARKET.
           </span>
           <span className="font-mono text-[11px] text-[#525866]">
             4663 · LOADING CLEARING DESK…

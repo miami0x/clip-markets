@@ -9,11 +9,14 @@ import {
   parseUnits,
 } from "viem";
 import {
-  CLIP_CONTRACTS,
-  CLIP_FACTORY_ABI,
   ERC20_METADATA_ABI,
+  SLIPS_CONTRACTS,
+  SLIPS_FACTORY_ABI,
+  SLIPS_STAKING_ABI,
+  SLIPS_VAULT_ABI,
 } from "@/lib/contracts/abis";
 import {
+  formatExpiryShort,
   priceOptionSlip,
   resolveExpiryTimestamp,
 } from "@/lib/pricing/blackScholes";
@@ -22,13 +25,16 @@ import type {
   Eip712MintIntent,
   MarketsPayload,
   MintCalldataPreview,
+  OnChainTranche,
   OptionQuote,
   OptionSide,
   OptionTrancheSpec,
   ProtocolAdapter,
   QuoteResponse,
   ReferenceTranche,
+  StakingDiscountTier,
   UnderlyingMarket,
+  VaultProtocolSnapshot,
 } from "@/lib/protocol/types";
 
 export const ROBINHOOD_CHAIN_ID = 4663 as const;
@@ -91,7 +97,7 @@ interface CacheEntry<T> {
 }
 
 const CHAIN_STATUS_TTL_MS = 10_000;
-const MARKETS_TTL_MS = 18_000;
+const MARKETS_TTL_MS = 15_000;
 
 let chainStatusCache: CacheEntry<ChainStatus> | null = null;
 let marketsCache: CacheEntry<MarketsPayload> | null = null;
@@ -140,6 +146,22 @@ function formatCompactSupply(raw: bigint, decimals: number): string {
   if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(2)}M`;
   if (num >= 1_000) return `${(num / 1_000).toFixed(2)}K`;
   return num.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+
+function extractUnderlyingFromSlipSymbol(slipSymbol: string): string {
+  // e.g. "cNVDA-126C" -> "NVDA", "pTSLA-345P" -> "TSLA"
+  const head = slipSymbol.split("-")[0] ?? slipSymbol;
+  if (head.length > 1 && (head[0] === "c" || head[0] === "p")) {
+    return head.slice(1).toUpperCase();
+  }
+  return head.toUpperCase();
+}
+
+function defaultMaxPayoutUsd(spotUsd: number, strikeUsd: number, isCall: boolean): number {
+  if (isCall) {
+    return Math.max(10, Math.round(Math.max(spotUsd, strikeUsd) * 0.35));
+  }
+  return Math.max(10, Math.round(Math.min(strikeUsd, Math.max(spotUsd, strikeUsd) * 0.35)));
 }
 
 async function fetchDexScreenerSymbol(
@@ -201,7 +223,6 @@ async function enrichTokensOnChain(
   const resultMap = new Map<string, OnChainTokenMeta>();
   if (addresses.length === 0) return resultMap;
 
-  // Attempt single batched multicall first; fall back to parallel readContract if multicall3 is absent.
   try {
     const contracts = addresses.flatMap((address) => [
       { address, abi: ERC20_METADATA_ABI, functionName: "symbol" as const },
@@ -291,7 +312,328 @@ async function enrichTokensOnChain(
   return resultMap;
 }
 
-function buildReferenceTranches(markets: UnderlyingMarket[]): ReferenceTranche[] {
+interface RawTrancheTuple {
+  trancheId: `0x${string}`;
+  slipToken: `0x${string}`;
+  underlying: `0x${string}`;
+  creator: `0x${string}`;
+  symbol: string;
+  isCall: boolean;
+  strikeE8: bigint;
+  expiry: bigint;
+  maxPayoutPerShareE6: bigint;
+  markPricePerSlipE8: bigint;
+  spotPriceE8: bigint;
+  quoteUpdatedAt: bigint;
+  vaultSoldSlips: bigint;
+  vaultReservedUsdg: bigint;
+  writerMintedSlips: bigint;
+  settled: boolean;
+  settlementSpotE8: bigint;
+  payoutPerShareE6: bigint;
+  exercisePoolUsdg: bigint;
+}
+
+async function fetchLiveProtocolOnChain(
+  marketsByAddress: Map<string, UnderlyingMarket>
+): Promise<{
+  onChainTranches: OnChainTranche[];
+  vaultSnapshot: VaultProtocolSnapshot | null;
+}> {
+  try {
+    const [trancheIds, vaultMulticall] = await Promise.all([
+      publicClient.readContract({
+        address: SLIPS_CONTRACTS.slipsFactory,
+        abi: SLIPS_FACTORY_ABI,
+        functionName: "getAllTrancheIds",
+      }),
+      publicClient.multicall({
+        allowFailure: true,
+        contracts: [
+          {
+            address: SLIPS_CONTRACTS.slipsVault,
+            abi: SLIPS_VAULT_ABI,
+            functionName: "totalVaultUsdg",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsVault,
+            abi: SLIPS_VAULT_ABI,
+            functionName: "availableLiquidity",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsVault,
+            abi: SLIPS_VAULT_ABI,
+            functionName: "totalVaultReservedUsdg",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsVault,
+            abi: SLIPS_VAULT_ABI,
+            functionName: "totalWriterCollateralUsdg",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsVault,
+            abi: SLIPS_VAULT_ABI,
+            functionName: "totalUnclaimedCreatorFees",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsVault,
+            abi: SLIPS_VAULT_ABI,
+            functionName: "totalExercisePoolsUsdg",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsVault,
+            abi: SLIPS_VAULT_ABI,
+            functionName: "protocolFeeBps",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsVault,
+            abi: SLIPS_VAULT_ABI,
+            functionName: "creatorFeeShareBps",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsVault,
+            abi: SLIPS_VAULT_ABI,
+            functionName: "cashOutSpreadBps",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsVault,
+            abi: SLIPS_VAULT_ABI,
+            functionName: "maxQuoteAge",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsVault,
+            abi: SLIPS_VAULT_ABI,
+            functionName: "wethUsdgPoolFee",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsStaking,
+            abi: SLIPS_STAKING_ABI,
+            functionName: "stakingToken",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsStaking,
+            abi: SLIPS_STAKING_ABI,
+            functionName: "totalStaked",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsStaking,
+            abi: SLIPS_STAKING_ABI,
+            functionName: "totalFeesDistributed",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsStaking,
+            abi: SLIPS_STAKING_ABI,
+            functionName: "undistributedRewards",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsStaking,
+            abi: SLIPS_STAKING_ABI,
+            functionName: "dripDuration",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsStaking,
+            abi: SLIPS_STAKING_ABI,
+            functionName: "getDiscountTiers",
+          },
+        ],
+      }),
+    ]);
+
+    const getBigInt = (idx: number): bigint =>
+      vaultMulticall[idx]?.status === "success"
+        ? (vaultMulticall[idx].result as bigint)
+        : BigInt(0);
+    const getNumber = (idx: number, fallback: number): number =>
+      vaultMulticall[idx]?.status === "success"
+        ? Number(vaultMulticall[idx].result)
+        : fallback;
+
+    const rawStakingToken =
+      vaultMulticall[11]?.status === "success"
+        ? (vaultMulticall[11].result as `0x${string}`)
+        : ZERO_ADDRESS;
+
+    const stakingToken =
+      rawStakingToken.toLowerCase() === ZERO_ADDRESS
+        ? null
+        : rawStakingToken;
+
+    const rawTiers =
+      vaultMulticall[16]?.status === "success"
+        ? (vaultMulticall[16].result as ReadonlyArray<{
+            minStake: bigint;
+            discountPct: number;
+          }>)
+        : [];
+
+    const discountTiers: StakingDiscountTier[] =
+      rawTiers.length > 0
+        ? rawTiers.map((t) => ({
+            minStakeTokens: Number(formatUnits(t.minStake, 18)),
+            minStakeRaw: t.minStake.toString(),
+            discountPct: Number(t.discountPct),
+          }))
+        : [
+            { minStakeTokens: 10_000, minStakeRaw: "10000000000000000000000", discountPct: 15 },
+            { minStakeTokens: 50_000, minStakeRaw: "50000000000000000000000", discountPct: 30 },
+            { minStakeTokens: 250_000, minStakeRaw: "250000000000000000000000", discountPct: 50 },
+          ];
+
+    const ids = Array.isArray(trancheIds) ? trancheIds : [];
+    const onChainTranches: OnChainTranche[] = [];
+
+    if (ids.length > 0) {
+      const trancheResults = await publicClient.multicall({
+        allowFailure: true,
+        contracts: ids.map((id) => ({
+          address: SLIPS_CONTRACTS.slipsVault,
+          abi: SLIPS_VAULT_ABI,
+          functionName: "getTranche" as const,
+          args: [id] as const,
+        })),
+      });
+
+      const nowSec = Math.floor(Date.now() / 1000);
+      for (const res of trancheResults) {
+        if (res.status !== "success") continue;
+        const raw = res.result as unknown as RawTrancheTuple;
+        if (!raw || raw.slipToken.toLowerCase() === ZERO_ADDRESS) continue;
+
+        const market = marketsByAddress.get(raw.underlying.toLowerCase());
+        const underlyingSymbol =
+          market?.symbol ?? extractUnderlyingFromSlipSymbol(raw.symbol);
+        const side: OptionSide = raw.isCall ? "call" : "put";
+        const strikeUsd = Number(raw.strikeE8) / 1e8;
+        const onChainSpotUsd = Number(raw.spotPriceE8) / 1e8;
+        const spotUsd = market?.priceUsd ?? onChainSpotUsd;
+        const markPricePerSlipUsd = Number(raw.markPricePerSlipE8) / 1e8;
+        const maxPayoutPerShareUsd = Number(raw.maxPayoutPerShareE6) / 1e6;
+        const expiryTimestamp = Number(raw.expiry);
+        const expiryDays = Math.max(
+          1,
+          Math.round((expiryTimestamp - nowSec) / 86_400)
+        );
+        const ivPct = DEFAULT_IV_BY_SYMBOL[underlyingSymbol] ?? 55;
+
+        const bs = priceOptionSlip({
+          symbol: underlyingSymbol,
+          spotUsd: spotUsd > 0 ? spotUsd : strikeUsd,
+          side,
+          strike: strikeUsd,
+          expiryDays,
+          expiryTimestamp,
+          ivPct,
+          shares: 1,
+        });
+
+        onChainTranches.push({
+          trancheId: raw.trancheId,
+          slipToken: raw.slipToken,
+          underlying: raw.underlying,
+          creator: raw.creator,
+          symbol: raw.symbol,
+          underlyingSymbol,
+          isCall: raw.isCall,
+          side,
+          strikeUsd,
+          strikeE8: raw.strikeE8.toString(),
+          expiryTimestamp,
+          expiryDays,
+          expiryLabel: formatExpiryShort(expiryTimestamp),
+          maxPayoutPerShareUsd,
+          maxPayoutPerShareE6: raw.maxPayoutPerShareE6.toString(),
+          markPricePerSlipUsd,
+          markPricePerSlipE8: raw.markPricePerSlipE8.toString(),
+          onChainSpotUsd,
+          spotUsd,
+          quoteUpdatedAt: Number(raw.quoteUpdatedAt),
+          vaultSoldSlips: Number(formatUnits(raw.vaultSoldSlips, 18)),
+          vaultSoldSlipsRaw: raw.vaultSoldSlips.toString(),
+          vaultReservedUsdg: Number(formatUnits(raw.vaultReservedUsdg, 6)),
+          writerMintedSlips: Number(formatUnits(raw.writerMintedSlips, 18)),
+          settled: raw.settled,
+          settlementSpotUsd: Number(raw.settlementSpotE8) / 1e8,
+          payoutPerShareUsd: Number(raw.payoutPerShareE6) / 1e6,
+          exercisePoolUsdg: Number(formatUnits(raw.exercisePoolUsdg, 6)),
+          ivPct,
+          delta: bs.delta,
+          breakeven:
+            side === "call"
+              ? strikeUsd + markPricePerSlipUsd * 1000
+              : Math.max(0, strikeUsd - markPricePerSlipUsd * 1000),
+          blockscoutTokenUrl: `${ROBINHOOD_EXPLORER_URL}/token/${raw.slipToken}`,
+        });
+      }
+    }
+
+    const totalStakedRaw = getBigInt(12);
+    const vaultSnapshot: VaultProtocolSnapshot = {
+      vaultBackingUsdg: Number(formatUnits(getBigInt(0), 6)),
+      availableLiquidityUsdg: Number(formatUnits(getBigInt(1), 6)),
+      totalVaultReservedUsdg: Number(formatUnits(getBigInt(2), 6)),
+      totalWriterCollateralUsdg: Number(formatUnits(getBigInt(3), 6)),
+      totalUnclaimedCreatorFeesUsdg: Number(formatUnits(getBigInt(4), 6)),
+      totalExercisePoolsUsdg: Number(formatUnits(getBigInt(5), 6)),
+      protocolFeeBps: getNumber(6, 40),
+      creatorFeeShareBps: getNumber(7, 2500),
+      cashOutSpreadBps: getNumber(8, 150),
+      maxQuoteAge: getNumber(9, 3600),
+      wethUsdgPoolFee: getNumber(10, 100),
+      activeTrancheCount: onChainTranches.length,
+      stakingToken,
+      totalStakedRaw: totalStakedRaw.toString(),
+      totalStakedFormatted: Number(formatUnits(totalStakedRaw, 18)),
+      totalFeesDistributedUsdg: Number(formatUnits(getBigInt(13), 6)),
+      undistributedRewardsUsdg: Number(formatUnits(getBigInt(14), 6)),
+      dripDurationSec: getNumber(15, 7 * 86_400),
+      discountTiers,
+    };
+
+    return { onChainTranches, vaultSnapshot };
+  } catch {
+    return { onChainTranches: [], vaultSnapshot: null };
+  }
+}
+
+function buildReferenceTranches(
+  markets: UnderlyingMarket[],
+  onChainTranches: OnChainTranche[]
+): ReferenceTranche[] {
+  const tranches: ReferenceTranche[] = [];
+  const seenKeys = new Set<string>();
+
+  // 1. Live on-chain 4663 tranches always lead the board
+  for (const live of onChainTranches) {
+    const key = `${live.underlyingSymbol}-${live.side}`;
+    seenKeys.add(key);
+    tranches.push({
+      id: live.trancheId,
+      trancheId: live.trancheId,
+      slipToken: live.slipToken,
+      isLiveOnChain: true,
+      maxPayoutPerShareUsd: live.maxPayoutPerShareUsd,
+      vaultSoldSlips: live.vaultSoldSlips,
+      settled: live.settled,
+      quoteUpdatedAt: live.quoteUpdatedAt,
+      symbol: live.underlyingSymbol,
+      underlyingAddress: live.underlying,
+      side: live.side,
+      spotUsd: live.spotUsd,
+      strike: live.strikeUsd,
+      expiryDays: live.expiryDays,
+      expiryTimestamp: live.expiryTimestamp,
+      expiryLabel: live.expiryLabel,
+      ivPct: live.ivPct,
+      shares: 1,
+      slipTicker: live.symbol,
+      pricePerSlip: live.markPricePerSlipUsd,
+      premiumPerShare: live.markPricePerSlipUsd * 1000,
+      delta: live.delta,
+      breakeven: live.breakeven,
+    });
+  }
+
+  // 2. Supplement with additional permissionlessly-deployable 4663 stock option blueprints
   const bySymbol = new Map(markets.map((m) => [m.symbol, m]));
   const blueprint: Array<{
     symbol: string;
@@ -299,18 +641,18 @@ function buildReferenceTranches(markets: UnderlyingMarket[]): ReferenceTranche[]
     strikeMult: number;
     expiryDays: number;
   }> = [
-    { symbol: "NVDA", side: "call", strikeMult: 1.05, expiryDays: 30 },
     { symbol: "NVDA", side: "put", strikeMult: 0.95, expiryDays: 30 },
     { symbol: "TSLA", side: "call", strikeMult: 1.05, expiryDays: 30 },
-    { symbol: "TSLA", side: "put", strikeMult: 0.95, expiryDays: 30 },
-    { symbol: "MSTR", side: "call", strikeMult: 1.08, expiryDays: 30 },
     { symbol: "COIN", side: "call", strikeMult: 1.06, expiryDays: 30 },
     { symbol: "SPY", side: "call", strikeMult: 1.02, expiryDays: 30 },
     { symbol: "AAPL", side: "put", strikeMult: 0.96, expiryDays: 30 },
+    { symbol: "GOOGL", side: "call", strikeMult: 1.05, expiryDays: 30 },
+    { symbol: "AMD", side: "call", strikeMult: 1.06, expiryDays: 30 },
   ];
 
-  const tranches: ReferenceTranche[] = [];
   for (const item of blueprint) {
+    const key = `${item.symbol}-${item.side}`;
+    if (seenKeys.has(key)) continue;
     const market = bySymbol.get(item.symbol);
     if (!market) continue;
     const strike = roundStrike(market.priceUsd * item.strikeMult);
@@ -329,6 +671,12 @@ function buildReferenceTranches(markets: UnderlyingMarket[]): ReferenceTranche[]
 
     tranches.push({
       id: `${market.symbol}-${item.side}-${strike}-${item.expiryDays}d`,
+      isLiveOnChain: false,
+      maxPayoutPerShareUsd: defaultMaxPayoutUsd(
+        market.priceUsd,
+        strike,
+        item.side === "call"
+      ),
       symbol: market.symbol,
       underlyingAddress: market.address,
       side: item.side,
@@ -359,7 +707,7 @@ export class UpstreamUnavailableError extends Error {
   }
 }
 
-export const clipProtocolAdapter: ProtocolAdapter = {
+export const slipsProtocolAdapter: ProtocolAdapter = {
   async getChainStatus(): Promise<ChainStatus> {
     const now = Date.now();
     if (chainStatusCache && chainStatusCache.expiresAt > now) {
@@ -409,6 +757,11 @@ export const clipProtocolAdapter: ProtocolAdapter = {
     }
   },
 
+  async getVaultSnapshot(): Promise<VaultProtocolSnapshot | null> {
+    const { vaultSnapshot } = await fetchLiveProtocolOnChain(new Map());
+    return vaultSnapshot;
+  },
+
   async getMarkets(): Promise<MarketsPayload> {
     const now = Date.now();
     if (marketsCache && marketsCache.expiresAt > now) {
@@ -423,16 +776,14 @@ export const clipProtocolAdapter: ProtocolAdapter = {
     );
 
     const anyReachable = searchResults.some((r) => r.reachable);
-    if (!anyReachable) {
-      throw new UpstreamUnavailableError(
-        "DexScreener upstream API is unreachable for Robinhood Chain (4663) pair discovery.",
-        503
-      );
-    }
-
     const discovered = searchResults.filter(
-      (r): r is { symbol: (typeof TRACKED_SYMBOLS)[number]; pair: DexScreenerPair; reachable: boolean } =>
-        r.pair !== null
+      (
+        r
+      ): r is {
+        symbol: (typeof TRACKED_SYMBOLS)[number];
+        pair: DexScreenerPair;
+        reachable: boolean;
+      } => r.pair !== null
     );
     const unavailableSymbols = searchResults
       .filter((r) => r.pair === null)
@@ -472,15 +823,31 @@ export const clipProtocolAdapter: ProtocolAdapter = {
       };
     });
 
+    const marketsByAddress = new Map(
+      markets.map((m) => [m.address.toLowerCase(), m])
+    );
+    const { onChainTranches, vaultSnapshot } = await fetchLiveProtocolOnChain(
+      marketsByAddress
+    );
+
+    if (!anyReachable && onChainTranches.length === 0) {
+      throw new UpstreamUnavailableError(
+        "DexScreener upstream API is unreachable for Robinhood Chain (4663) pair discovery.",
+        503
+      );
+    }
+
     const payload: MarketsPayload = {
       chainId: ROBINHOOD_CHAIN_ID,
+      executionMode: "live-onchain-4663",
       markets,
       unavailableSymbols,
-      referenceTranches: buildReferenceTranches(markets),
+      onChainTranches,
+      referenceTranches: buildReferenceTranches(markets, onChainTranches),
+      vaultSnapshot,
       fetchedAt,
     };
 
-    // PHASE 2: Merge active on-chain ClipFactory tranches indexed via Neon/Drizzle here.
     marketsCache = {
       value: payload,
       expiresAt: now + MARKETS_TTL_MS,
@@ -488,48 +855,88 @@ export const clipProtocolAdapter: ProtocolAdapter = {
     return payload;
   },
 
-  buildMintCalldata(spec: OptionTrancheSpec): MintCalldataPreview {
+  buildMintCalldata(
+    spec: OptionTrancheSpec,
+    quote?: OptionQuote
+  ): MintCalldataPreview {
+    const computedQuote =
+      quote ??
+      priceOptionSlip({
+        symbol: spec.symbol,
+        spotUsd: spec.spotUsd,
+        side: spec.side,
+        strike: spec.strike,
+        expiryDays: spec.expiryDays,
+        expiryTimestamp: spec.expiryTimestamp,
+        ivPct: spec.ivPct,
+        shares: spec.shares,
+      });
+
+    const isCall = spec.side === "call";
+    const strikeRounded = Math.round(spec.strike);
+    const shortSymbol = `${isCall ? "c" : "p"}${spec.symbol}-${strikeRounded}${
+      isCall ? "C" : "P"
+    }`;
+    const name = `Slips ${spec.symbol} ${strikeRounded}${isCall ? "C" : "P"} ${spec.expiryDays}D`;
     const strikeE8 = BigInt(Math.round(spec.strike * 1e8));
     const expiry = BigInt(spec.expiryTimestamp);
-    const shareAmount = parseUnits(spec.shares.toFixed(6), 18);
+    const maxPayoutUsd = Math.max(
+      defaultMaxPayoutUsd(spec.spotUsd, spec.strike, isCall),
+      Math.ceil(computedQuote.pricePerSlip * 1000 * 1.5)
+    );
+    const maxPayoutPerShareE6 = BigInt(Math.round(maxPayoutUsd * 1e6));
+    const maxAllowedMarkE8 =
+      (maxPayoutPerShareE6 * BigInt(100)) / BigInt(1000) - BigInt(1);
+    const rawMarkE8 = BigInt(
+      Math.max(100, Math.round(computedQuote.pricePerSlip * 1e8))
+    );
+    const initialMarkPriceE8 =
+      rawMarkE8 >= maxAllowedMarkE8 ? maxAllowedMarkE8 : rawMarkE8;
+    const initialSpotE8 = BigInt(Math.max(1, Math.round(spec.spotUsd * 1e8)));
 
     const calldata = encodeFunctionData({
-      abi: CLIP_FACTORY_ABI,
-      functionName: "mintTranche",
+      abi: SLIPS_FACTORY_ABI,
+      functionName: "createTranche",
       args: [
+        name,
+        shortSymbol,
         spec.underlyingAddress,
-        spec.side === "call",
+        isCall,
         strikeE8,
         expiry,
-        shareAmount,
+        maxPayoutPerShareE6,
+        initialMarkPriceE8,
+        initialSpotE8,
       ],
     });
 
-    // PHASE 2: When CLIP_CONTRACTS.clipFactory is deployed, switch executionMode to "phase-2-live-onchain"
-    // and broadcast via walletClient.writeContract(...) or eth_sendTransaction.
-    const target = CLIP_CONTRACTS.clipFactory;
     return {
       chainId: ROBINHOOD_CHAIN_ID,
-      target,
-      targetLabel: target
-        ? `ClipFactory (${target})`
-        : "Pending Phase 2 ClipFactory.sol deployment on 4663",
-      functionName: "mintTranche",
+      target: SLIPS_CONTRACTS.slipsFactory,
+      targetLabel: `SlipsFactory (${SLIPS_CONTRACTS.slipsFactory})`,
+      functionName: "createTranche",
       signature:
-        "mintTranche(address underlying, bool isCall, uint256 strikeE8, uint64 expiry, uint256 shareAmount)",
+        "createTranche(string name, string symbol, address underlying, bool isCall, uint256 strikeE8, uint64 expiry, uint256 maxPayoutPerShareE6, uint256 initialMarkPriceE8, uint256 initialSpotE8)",
       args: {
+        name,
+        symbol: shortSymbol,
         underlying: spec.underlyingAddress,
-        isCall: spec.side === "call",
+        isCall,
         strikeE8: strikeE8.toString(),
         expiry: expiry.toString(),
-        shareAmount: shareAmount.toString(),
+        maxPayoutPerShareE6: maxPayoutPerShareE6.toString(),
+        initialMarkPriceE8: initialMarkPriceE8.toString(),
+        initialSpotE8: initialSpotE8.toString(),
       },
       calldata,
-      executionMode: target ? "phase-2-live-onchain" : "phase-1-dry-run-calldata",
+      executionMode: "live-onchain-4663",
     };
   },
 
-  buildEip712Intent(spec: OptionTrancheSpec, quote: OptionQuote): Eip712MintIntent {
+  buildEip712Intent(
+    spec: OptionTrancheSpec,
+    quote: OptionQuote
+  ): Eip712MintIntent {
     const strikeE8 = BigInt(Math.round(spec.strike * 1e8)).toString();
     const shareAmountWei = parseUnits(spec.shares.toFixed(6), 18).toString();
     const quotedSlipPriceE8 = BigInt(
@@ -538,14 +945,12 @@ export const clipProtocolAdapter: ProtocolAdapter = {
     const ivBps = Math.round(spec.ivPct * 100).toString();
     const nowSec = Math.floor(Date.now() / 1000);
 
-    // PHASE 2: Replace verifyingContract fallback with deployed ClipFactory.sol address
-    // and submit signed intents to the Phase 2 relayer / Neon orderbook index.
     return {
       domain: {
-        name: "Clip Markets",
+        name: "Slips Market",
         version: "1",
         chainId: ROBINHOOD_CHAIN_ID,
-        verifyingContract: CLIP_CONTRACTS.clipFactory ?? ZERO_ADDRESS,
+        verifyingContract: SLIPS_CONTRACTS.slipsFactory,
       },
       primaryType: "MintIntent",
       types: {
@@ -590,6 +995,7 @@ export const clipProtocolAdapter: ProtocolAdapter = {
   async buildQuote(input): Promise<QuoteResponse> {
     const cleanSymbol = input.symbol.trim().toUpperCase();
     let market: UnderlyingMarket | null = null;
+    let matchingOnChainTranche: OnChainTranche | null = null;
     let resolvedSpot = input.spotUsd;
 
     try {
@@ -598,8 +1004,25 @@ export const clipProtocolAdapter: ProtocolAdapter = {
         marketsData.markets.find(
           (m) => m.symbol.toUpperCase() === cleanSymbol
         ) ?? null;
+
+      matchingOnChainTranche =
+        marketsData.onChainTranches.find(
+          (t) =>
+            t.underlyingSymbol.toUpperCase() === cleanSymbol &&
+            t.side === input.side &&
+            Math.abs(t.strikeUsd - input.strike) < 0.01
+        ) ??
+        marketsData.onChainTranches.find(
+          (t) =>
+            t.underlyingSymbol.toUpperCase() === cleanSymbol &&
+            t.side === input.side
+        ) ??
+        null;
+
       if (resolvedSpot === undefined && market) {
         resolvedSpot = market.priceUsd;
+      } else if (resolvedSpot === undefined && matchingOnChainTranche) {
+        resolvedSpot = matchingOnChainTranche.spotUsd;
       }
     } catch (err) {
       if (resolvedSpot === undefined) {
@@ -618,8 +1041,13 @@ export const clipProtocolAdapter: ProtocolAdapter = {
       );
     }
 
-    const underlyingAddress: `0x${string}` = market?.address ?? ZERO_ADDRESS;
-    const expiryTimestamp = resolveExpiryTimestamp(input.expiryDays);
+    const underlyingAddress: `0x${string}` =
+      market?.address ?? matchingOnChainTranche?.underlying ?? ZERO_ADDRESS;
+    const expiryTimestamp =
+      matchingOnChainTranche &&
+      Math.abs(matchingOnChainTranche.strikeUsd - input.strike) < 0.01
+        ? matchingOnChainTranche.expiryTimestamp
+        : resolveExpiryTimestamp(input.expiryDays);
 
     const spec: OptionTrancheSpec = {
       symbol: cleanSymbol,
@@ -644,14 +1072,16 @@ export const clipProtocolAdapter: ProtocolAdapter = {
       shares: spec.shares,
     });
 
-    const calldataPreview = this.buildMintCalldata(spec);
+    const calldataPreview = this.buildMintCalldata(spec, quote);
     const eip712Intent = this.buildEip712Intent(spec, quote);
 
     return {
       quote,
       market,
+      matchingOnChainTranche,
       calldataPreview,
       eip712Intent,
+      executionMode: "live-onchain-4663",
       generatedAt: new Date().toISOString(),
     };
   },

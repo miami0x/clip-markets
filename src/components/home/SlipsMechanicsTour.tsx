@@ -15,44 +15,44 @@ import { PayoffChart } from "@/components/PayoffChart";
 
 gsap.registerPlugin(ScrollTrigger);
 
-interface ClipMechanicsTourProps {
+interface SlipsMechanicsTourProps {
   selectedTranche: ReferenceTranche | null;
   anchorNowMs: number;
-  onOpenMint: () => void;
+  onOpenTrade: () => void;
 }
 
 const MECHANIC_STEPS = [
   {
     num: "01",
-    tag: "ESCROW",
-    title: "Lock Stock Collateral",
-    desc: "Deposit 100% collateral into the non-custodial ClipFactory vault on Robinhood Chain 4663: tokenized RWA shares for covered calls, or USDC/USDG for cash-secured puts.",
-    formulaA: "Collateral_call = Shares · Stock_4663",
-    formulaB: "Collateral_put  = K × Shares (USDG)",
+    tag: "MODE A · BUY",
+    title: "1-Click ETH or USDG Entry",
+    desc: "Buy live OptionSlipERC20 tokens directly from SlipsVault using USDG or native ETH (auto-swapped through Robinhood Chain SwapRouter02 on the 0.01% WETH/USDG pool).",
+    formulaA: "Slips_out = netUSDG × 1e20 / markPriceE8",
+    formulaB: "Fee = 0.40% (up to 50% off for stakers)",
   },
   {
     num: "02",
-    tag: "FRACTIONALIZE",
-    title: "Mint 1,000 ERC-20 Slips",
-    desc: "Every 1 locked share mints exactly 1,000 fungible OptionSlipERC20 tokens deterministically keyed to (underlying, isCall, strike, expiry) so liquidity merges into one ticker.",
+    tag: "MODE B · WRITE",
+    title: "Mint 1,000 Slips Per Share",
+    desc: "Writers deposit 100% isolated USDG max-payout collateral into SlipsVault to mint 1,000 fungible ERC-20 slips per share — completely segregated from LP reserves.",
     formulaA: "Slips_minted = Shares × 1,000",
-    formulaB: "Price_slip   = Premium_BS / 1,000",
+    formulaB: "Collateral   = Shares × maxPayoutPerShare",
   },
   {
     num: "03",
-    tag: "AMM LIQUIDITY",
-    title: "Trade 24/7 on Uniswap v4",
-    desc: "Because slips are standard ERC-20 tokens, traders buy or sell fractional exposure on continuous Uniswap v4 pools at any 4663 block — zero bilateral lock-in.",
-    formulaA: "Pool Curve = x · y = k (Slip / USDG)",
-    formulaB: "Early Exit = Swap any block < Expiry",
+    tag: "LIQUIDITY",
+    title: "Exit Early or LP 24/7",
+    desc: "Zero-tax ERC-20 slips trade freely across wallets and Uniswap pools, or cash out directly against SlipsVault before expiry at any Robinhood Chain 4663 block.",
+    formulaA: "CashOut = grossUSDG - spread(1.5%) - fee",
+    formulaB: "Creator Cut = 25% · Staking Yield = 75%",
   },
   {
     num: "04",
     tag: "SETTLEMENT",
-    title: "Cash / Physical Exercise",
-    desc: "Holders of in-the-money slips exercise at UTC 21:00 settlement for exact intrinsic stock or strike value; out-of-the-money writers reclaim 100% of locked collateral.",
-    formulaA: "Payoff_call    = max(S_T - K, 0) / 1000",
-    formulaB: "Breakeven_call = K + (Slip × 1000)",
+    title: "Exercise & Real USDG Yield",
+    desc: "After expiry, holders exercise in-the-money slips for exact USDG intrinsic payout up to maxPayoutPerShare, while out-of-the-money writers reclaim 100% of residual collateral.",
+    formulaA: "Payout_call = min(max(S_T - K, 0), Cap)",
+    formulaB: "Breakeven   = K + (MarkSlip × 1,000)",
   },
 ] as const;
 
@@ -62,11 +62,11 @@ function roundStrikeClean(val: number): number {
   return Number((Math.round(val * 2) / 2).toFixed(2));
 }
 
-export function ClipMechanicsTour({
+export function SlipsMechanicsTour({
   selectedTranche,
   anchorNowMs,
-  onOpenMint,
-}: ClipMechanicsTourProps) {
+  onOpenTrade,
+}: SlipsMechanicsTourProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const stepRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [activeStep, setActiveStep] = useState(0);
@@ -151,7 +151,7 @@ export function ClipMechanicsTour({
             </div>
             <Decode
               as="h2"
-              text="FROM SHARE TO *UNISWAP V4 SLIP.*"
+              text="FROM ETH TO *ERC-20 OPTION SLIP.*"
               className="font-pixel text-[24px] sm:text-[36px] leading-[1.08] text-[#111318] mt-1.5 uppercase"
             />
           </div>
@@ -163,7 +163,7 @@ export function ClipMechanicsTour({
             }
             className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-[#111318] bg-[#B8F83B] hover:bg-[#CCFF66] font-mono text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#111318] transition-colors"
           >
-            OPEN FULL PRICING DESK
+            OPEN FULL CLEARING DESK
             <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.75} />
           </Link>
         </div>
@@ -235,7 +235,6 @@ export function ClipMechanicsTour({
                 backgroundPosition: "0 0, 9px 9px",
               }}
             >
-              {/* Corner Registration Marks */}
               <span
                 aria-hidden="true"
                 className="absolute top-0 left-0 w-2.5 h-2.5 bg-[#111318] z-10"
@@ -245,9 +244,7 @@ export function ClipMechanicsTour({
                 className="absolute top-0 right-0 w-2.5 h-2.5 bg-[#B8F83B] border-l border-b border-[#111318] z-10"
               />
 
-              {/* Foreground Interactive Stage Content */}
               <div className="relative z-10 p-4 sm:p-6 space-y-4">
-                {/* Active Step HUD Bar */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border border-[#111318] bg-[#FFFFFF] px-3.5 py-2.5">
                   <div className="flex items-center gap-2.5">
                     <span className="font-pixel text-[16px] px-2 py-0.5 bg-[#111318] text-[#B8F83B]">
@@ -264,15 +261,14 @@ export function ClipMechanicsTour({
                   </div>
                   <button
                     type="button"
-                    onClick={onOpenMint}
+                    onClick={onOpenTrade}
                     disabled={!liveQuote}
                     className="px-3 py-1.5 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-40 border border-[#111318] font-mono text-[11px] font-semibold uppercase text-[#111318] cursor-pointer"
                   >
-                    Inspect Calldata
+                    Trade Live
                   </button>
                 </div>
 
-                {/* Quick Call/Put & Strike Tweak Controls */}
                 {selectedTranche && (
                   <div className="flex flex-wrap items-center justify-between gap-2 border border-[#111318] bg-[#FFFFFF] px-3.5 py-2">
                     <div className="inline-flex border border-[#111318]">
@@ -336,7 +332,6 @@ export function ClipMechanicsTour({
                   </div>
                 )}
 
-                {/* Live Interactive PayoffChart */}
                 {liveQuote ? (
                   <PayoffChart quote={liveQuote} />
                 ) : (

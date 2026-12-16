@@ -60,21 +60,21 @@ input[type="number"] {
 }
 
 /* Daylight Decode character-scramble reveal */
-.clip-decode .cd-w {
+.slips-decode .cd-w {
   white-space: nowrap;
   display: inline-block;
 }
 
-.clip-decode .cd-c {
+.slips-decode .cd-c {
   position: relative;
 }
 
-.clip-decode[data-decode="pending"] .cd-c,
-.clip-decode .cd-c[data-g] {
+.slips-decode[data-decode="pending"] .cd-c,
+.slips-decode .cd-c[data-g] {
   -webkit-text-fill-color: transparent;
 }
 
-.clip-decode .cd-c[data-g]::after {
+.slips-decode .cd-c[data-g]::after {
   content: attr(data-g);
   position: absolute;
   inset: 0 auto auto 0;
@@ -83,19 +83,19 @@ input[type="number"] {
   -webkit-text-fill-color: var(--lavender-accent);
 }
 
-.clip-decode .cd-hl {
+.slips-decode .cd-hl {
   color: var(--lavender-accent);
 }
 
 /* Daylight Odometer mechanical digit strip */
-.clip-odo {
+.slips-odo {
   display: inline-flex;
   align-items: baseline;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
 }
 
-.clip-odo-sr {
+.slips-odo-sr {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -104,14 +104,14 @@ input[type="number"] {
   white-space: nowrap;
 }
 
-.clip-odo-digit {
+.slips-odo-digit {
   display: inline-block;
   height: 1.15em;
   overflow: hidden;
   vertical-align: bottom;
 }
 
-.clip-odo-col {
+.slips-odo-col {
   display: flex;
   flex-direction: column;
   transform: translateY(calc(var(--d, 0) * -1.15em));
@@ -119,20 +119,20 @@ input[type="number"] {
   transition-delay: calc(var(--k, 0) * 28ms);
 }
 
-.clip-odo-col span {
+.slips-odo-col span {
   display: block;
   height: 1.15em;
   line-height: 1.15em;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .clip-odo-col {
+  .slips-odo-col {
     transition: none;
   }
 }
 
 /* Sharp pixel-brutalist range slider (0px radius) */
-input[type="range"].clip-range {
+input[type="range"].slips-range {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
@@ -142,7 +142,7 @@ input[type="range"].clip-range {
   outline: none;
 }
 
-input[type="range"].clip-range::-webkit-slider-thumb {
+input[type="range"].slips-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 14px;
@@ -153,7 +153,7 @@ input[type="range"].clip-range::-webkit-slider-thumb {
   cursor: pointer;
 }
 
-input[type="range"].clip-range::-moz-range-thumb {
+input[type="range"].slips-range::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border-radius: 0;
@@ -183,7 +183,7 @@ input[type="range"].clip-range::-moz-range-thumb {
 }
 
 /* Seamless looping kinetic equity ribbon */
-@keyframes clip-marquee {
+@keyframes slips-marquee {
   0% {
     transform: translate3d(0, 0, 0);
   }
@@ -192,19 +192,19 @@ input[type="range"].clip-range::-moz-range-thumb {
   }
 }
 
-.clip-marquee-track {
+.slips-marquee-track {
   display: flex;
   width: max-content;
-  animation: clip-marquee 34s linear infinite;
+  animation: slips-marquee 34s linear infinite;
   will-change: transform;
 }
 
-.clip-marquee-wrap:hover .clip-marquee-track {
+.slips-marquee-wrap:hover .slips-marquee-track {
   animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .clip-marquee-track {
+  .slips-marquee-track {
     animation: none;
   }
 }

@@ -103,10 +103,10 @@ export function KineticMarketRibbon({ markets }: KineticMarketRibbonProps) {
     <div
       ref={wrapRef}
       aria-label="Live Robinhood Chain 4663 tokenized equities ticker"
-      className="clip-marquee-wrap w-full bg-[#111318] text-[#FFFFFF] border-y border-[#111318] py-3.5 overflow-hidden"
+      className="slips-marquee-wrap w-full bg-[#111318] text-[#FFFFFF] border-y border-[#111318] py-3.5 overflow-hidden"
     >
       <div ref={skewRef} className="will-change-transform">
-        <div className="clip-marquee-track">
+        <div className="slips-marquee-track">
           {renderTrack("a")}
           {renderTrack("b", true)}
         </div>

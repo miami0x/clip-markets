@@ -1,14 +1,14 @@
 import { connection, NextResponse } from "next/server";
-import { CLIP_CONTRACTS } from "@/lib/contracts/abis";
+import { SLIPS_CONTRACTS } from "@/lib/contracts/abis";
 import {
   DEFAULT_RISK_FREE_RATE,
   PAYOFF_POINT_COUNT,
   SLIPS_PER_SHARE,
 } from "@/lib/pricing/blackScholes";
 import {
-  clipProtocolAdapter,
   ROBINHOOD_CHAIN_ID,
   ROBINHOOD_EXPLORER_URL,
+  slipsProtocolAdapter,
   UpstreamUnavailableError,
 } from "@/lib/protocol/adapter";
 
@@ -16,22 +16,61 @@ export async function GET() {
   await connection();
   try {
     const [chainStatus, marketsPayload] = await Promise.all([
-      clipProtocolAdapter.getChainStatus(),
-      clipProtocolAdapter.getMarkets(),
+      slipsProtocolAdapter.getChainStatus(),
+      slipsProtocolAdapter.getMarkets(),
     ]);
 
     return NextResponse.json(
       {
-        protocol: "Clip Markets",
-        ticker: "$CLIP",
+        protocol: "Slips Market",
         chainId: ROBINHOOD_CHAIN_ID,
         networkName: "Robinhood Chain",
         explorerBaseUrl: ROBINHOOD_EXPLORER_URL,
-        executionMode: "phase-1-live-telemetry-and-eip712-intent",
+        executionMode: "live-onchain-4663",
         contracts: {
-          clipFactory: CLIP_CONTRACTS.clipFactory,
-          clipToken: CLIP_CONTRACTS.clipToken,
+          slipsFactory: {
+            address: SLIPS_CONTRACTS.slipsFactory,
+            blockscoutUrl: `${ROBINHOOD_EXPLORER_URL}/address/${SLIPS_CONTRACTS.slipsFactory}`,
+          },
+          slipsVault: {
+            address: SLIPS_CONTRACTS.slipsVault,
+            blockscoutUrl: `${ROBINHOOD_EXPLORER_URL}/address/${SLIPS_CONTRACTS.slipsVault}`,
+          },
+          slipsStaking: {
+            address: SLIPS_CONTRACTS.slipsStaking,
+            blockscoutUrl: `${ROBINHOOD_EXPLORER_URL}/address/${SLIPS_CONTRACTS.slipsStaking}`,
+          },
+          usdg: {
+            address: SLIPS_CONTRACTS.usdg,
+            decimals: 6,
+            blockscoutUrl: `${ROBINHOOD_EXPLORER_URL}/token/${SLIPS_CONTRACTS.usdg}`,
+          },
+          weth: {
+            address: SLIPS_CONTRACTS.weth,
+            decimals: 18,
+            blockscoutUrl: `${ROBINHOOD_EXPLORER_URL}/token/${SLIPS_CONTRACTS.weth}`,
+          },
+          swapRouter02: {
+            address: SLIPS_CONTRACTS.swapRouter02,
+            blockscoutUrl: `${ROBINHOOD_EXPLORER_URL}/address/${SLIPS_CONTRACTS.swapRouter02}`,
+          },
         },
+        vaultSnapshot: marketsPayload.vaultSnapshot,
+        onChainTranches: marketsPayload.onChainTranches.map((t) => ({
+          trancheId: t.trancheId,
+          symbol: t.symbol,
+          underlyingSymbol: t.underlyingSymbol,
+          slipToken: t.slipToken,
+          underlying: t.underlying,
+          side: t.side,
+          strikeUsd: t.strikeUsd,
+          expiryTimestamp: t.expiryTimestamp,
+          maxPayoutPerShareUsd: t.maxPayoutPerShareUsd,
+          markPricePerSlipUsd: t.markPricePerSlipUsd,
+          vaultSoldSlips: t.vaultSoldSlips,
+          settled: t.settled,
+          blockscoutTokenUrl: t.blockscoutTokenUrl,
+        })),
         pricingModel: {
           engine: "European Black-Scholes-Merton (Abramowitz-Stegun CDF)",
           slipsPerShare: SLIPS_PER_SHARE,
@@ -66,6 +105,7 @@ export async function GET() {
           chainStatus: "/api/chain-status",
           markets: "/api/markets",
           quote: "/api/quote",
+          staking: "/api/staking",
           proof: "/api/proof.json",
           mcp: "/api/mcp",
         },
@@ -83,8 +123,9 @@ export async function GET() {
       err instanceof UpstreamUnavailableError ? err.statusCode : 503;
     return NextResponse.json(
       {
-        protocol: "Clip Markets",
+        protocol: "Slips Market",
         chainId: ROBINHOOD_CHAIN_ID,
+        executionMode: "live-onchain-4663",
         status: "unavailable",
         error:
           err instanceof Error

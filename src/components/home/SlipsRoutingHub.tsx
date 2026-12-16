@@ -6,7 +6,7 @@ import type { ReferenceTranche } from "@/lib/protocol/types";
 import { Decode } from "@/components/motion/Decode";
 import { ScrollHalftonePlate } from "@/components/motion/ScrollHalftonePlate";
 
-interface ClipRoutingHubProps {
+interface SlipsRoutingHubProps {
   nvdaTranche: ReferenceTranche | null;
 }
 
@@ -15,7 +15,7 @@ type ToolPresetKey =
   | "list_robinhood_stock_markets"
   | "price_option_slip";
 
-export function ClipRoutingHub({ nvdaTranche }: ClipRoutingHubProps) {
+export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const autoRanRef = useRef(false);
 
@@ -40,7 +40,7 @@ export function ClipRoutingHub({ nvdaTranche }: ClipRoutingHubProps) {
           ? {
               symbol: "NVDA",
               side: "call",
-              strike: nvdaTranche?.strike ?? 130,
+              strike: nvdaTranche?.strike ?? 126,
               expiryDays: 30,
               ivPct: nvdaTranche?.ivPct ?? 58,
               shares: 1,
@@ -70,24 +70,25 @@ export function ClipRoutingHub({ nvdaTranche }: ClipRoutingHubProps) {
         const data = await res.json();
         const structured = data?.result?.structuredContent;
 
-        // Format compactly for readability while preserving 100% real live response data
         if (tool === "list_robinhood_stock_markets" && structured?.markets) {
           const concise = {
             chainId: structured.chainId,
-            fetchedAt: structured.fetchedAt,
-            liveCount: structured.markets.length,
+            executionMode: structured.executionMode,
+            activeOnChainTranches: structured.onChainTranches?.length ?? 0,
+            vaultBackingUsdg: structured.vaultSnapshot?.vaultBackingUsdg ?? 0,
+            availableLiquidityUsdg:
+              structured.vaultSnapshot?.availableLiquidityUsdg ?? 0,
+            liveEquities: structured.markets.length,
             markets: structured.markets.map(
               (m: {
                 symbol: string;
                 priceUsd: number;
                 liquidityUsd: number;
-                totalSupplyFormatted: string | null;
                 address: string;
               }) => ({
                 symbol: m.symbol,
                 priceUsd: m.priceUsd,
                 liquidityUsd: Math.round(m.liquidityUsd),
-                totalSupply: m.totalSupplyFormatted,
                 address: m.address,
               })
             ),
@@ -96,6 +97,7 @@ export function ClipRoutingHub({ nvdaTranche }: ClipRoutingHubProps) {
         } else if (tool === "price_option_slip" && structured?.quote) {
           const q = structured.quote;
           const concise = {
+            executionMode: structured.executionMode,
             slipTicker: q.slipTicker,
             symbol: q.symbol,
             spotUsd: q.spotUsd,
@@ -104,11 +106,9 @@ export function ClipRoutingHub({ nvdaTranche }: ClipRoutingHubProps) {
             slipsMinted: q.slipsMinted,
             pricePerSlip: Number(q.pricePerSlip.toFixed(6)),
             delta: Number(q.delta.toFixed(4)),
-            gamma: Number(q.gamma.toFixed(5)),
-            thetaDaily: Number(q.theta.toFixed(4)),
             breakeven: Number(q.breakeven.toFixed(2)),
-            collateralRequired: q.collateralRequired,
-            payoffPointsCount: q.payoffCurve?.length ?? 0,
+            matchingOnChainSlipToken:
+              structured.matchingOnChainTranche?.slipToken ?? null,
           };
           setOutputText(JSON.stringify(concise, null, 2));
         } else {
@@ -136,7 +136,6 @@ export function ClipRoutingHub({ nvdaTranche }: ClipRoutingHubProps) {
     [nvdaTranche]
   );
 
-  // Auto-run get_chain_status once shortly after mount (or immediately on scroll enter) so live 4663 JSON is ready
   useEffect(() => {
     const triggerOnce = () => {
       if (autoRanRef.current) return;
@@ -194,9 +193,9 @@ export function ClipRoutingHub({ nvdaTranche }: ClipRoutingHubProps) {
             />
           </div>
           <p className="font-mono text-[12px] text-[#525866] max-w-[440px]">
-            One clearing hub connects retail EVM wallets, Uniswap v4 liquidity
-            pools, and autonomous agents querying live 4663 options via keyless
-            JSON-RPC 2.0 MCP.
+            One clearing hub connects retail EVM wallets, SwapRouter02 WETH/USDG
+            liquidity, and autonomous agents querying live 4663 options via
+            keyless JSON-RPC 2.0 MCP.
           </p>
         </div>
 
@@ -224,7 +223,7 @@ export function ClipRoutingHub({ nvdaTranche }: ClipRoutingHubProps) {
               <div className="border border-[#111318]">
                 <ScrollHalftonePlate
                   src="/plates/routing-hub.jpeg"
-                  alt="Isometric voxel architecture showing wallets, Clip Markets clearing hub, Uniswap v4 liquidity temple, and floating AI agent MCP nodes"
+                  alt="Isometric voxel architecture showing wallets, Slips Market clearing vault, Uniswap liquidity rail, and floating AI agent MCP nodes"
                   aspectClass="aspect-[16/9]"
                   tone="paper"
                   interactiveTilt
@@ -232,7 +231,6 @@ export function ClipRoutingHub({ nvdaTranche }: ClipRoutingHubProps) {
               </div>
             </div>
 
-            {/* 3 Node Legend Chips */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 font-mono text-[10.5px]">
               <div className="border border-[#111318] bg-[#F2F3F5] p-3">
                 <div className="flex items-center gap-1.5 font-semibold text-[#111318]">
@@ -240,16 +238,16 @@ export function ClipRoutingHub({ nvdaTranche }: ClipRoutingHubProps) {
                   WALLETS
                 </div>
                 <div className="text-[#525866] mt-1">
-                  EIP-1193 · EIP-712 4663 MintIntents
+                  1-click ETH &amp; USDG buys on 4663
                 </div>
               </div>
               <div className="border border-[#111318] bg-[#F2F3F5] p-3">
                 <div className="flex items-center gap-1.5 font-semibold text-[#7C69FF]">
                   <span className="w-2 h-2 bg-[#9482FF]" />
-                  UNISWAP V4
+                  SWAPROUTER02
                 </div>
                 <div className="text-[#525866] mt-1">
-                  24/7 ERC-20 slip pools &amp; swaps
+                  0.01% WETH/USDG auto-route + LP
                 </div>
               </div>
               <div className="border border-[#111318] bg-[#B8F83B]/30 p-3">
@@ -267,11 +265,13 @@ export function ClipRoutingHub({ nvdaTranche }: ClipRoutingHubProps) {
           {/* Right Column (6 cols): Live Interactive MCP Terminal */}
           <div className="lg:col-span-6">
             <div className="border-2 border-[#111318] bg-[#111318] text-[#FFFFFF] shadow-[6px_6px_0px_#9482FF]">
-              {/* Terminal Top Bar */}
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#FFFFFF]/20 bg-[#111318]">
                 <div className="flex items-center gap-2 font-mono text-[11px]">
                   <span className="w-2.5 h-2.5 bg-[#B8F83B]" />
-                  <Terminal className="w-3.5 h-3.5 text-[#9482FF]" strokeWidth={1.75} />
+                  <Terminal
+                    className="w-3.5 h-3.5 text-[#9482FF]"
+                    strokeWidth={1.75}
+                  />
                   <span className="font-semibold text-[#FFFFFF]">
                     POST /api/mcp
                   </span>
@@ -298,7 +298,6 @@ export function ClipRoutingHub({ nvdaTranche }: ClipRoutingHubProps) {
                 </div>
               </div>
 
-              {/* 3 Real Tool Trigger Buttons */}
               <div className="p-3 border-b border-[#FFFFFF]/20 bg-[#1A1D26] flex flex-wrap gap-2">
                 {(
                   [
@@ -336,7 +335,6 @@ export function ClipRoutingHub({ nvdaTranche }: ClipRoutingHubProps) {
                 })}
               </div>
 
-              {/* Live JSON Output Console */}
               <div className="relative bg-[#F2F3F5] text-[#111318] p-4 min-h-[270px] max-h-[340px] overflow-y-auto">
                 <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#111318]/20 font-mono text-[10px] text-[#525866]">
                   <span>
@@ -351,7 +349,10 @@ export function ClipRoutingHub({ nvdaTranche }: ClipRoutingHubProps) {
                   >
                     {copied ? (
                       <>
-                        <Check className="w-3 h-3 text-[#0E9F6E]" strokeWidth={2} />
+                        <Check
+                          className="w-3 h-3 text-[#0E9F6E]"
+                          strokeWidth={2}
+                        />
                         Copied
                       </>
                     ) : (
@@ -368,7 +369,6 @@ export function ClipRoutingHub({ nvdaTranche }: ClipRoutingHubProps) {
                 </pre>
               </div>
 
-              {/* Footer links */}
               <div className="px-4 py-2.5 border-t border-[#FFFFFF]/20 flex flex-wrap items-center justify-between gap-2 font-mono text-[10.5px] text-[#FFFFFF]/80">
                 <span>Keyless HTTP POST · Compatible with Claude &amp; Cursor</span>
                 <div className="flex items-center gap-3">

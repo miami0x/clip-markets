@@ -35,21 +35,21 @@ const siteUrl = new URL(rawSiteUrl);
 
 export const metadata: Metadata = {
   metadataBase: siteUrl,
-  title: "Clip Markets ($CLIP) — Mint Stock Options as Coins",
+  title: "Slips Market — Fractional Stock Options as ERC-20 Slips",
   description:
-    "ERC-20 fractional stock option slips on Robinhood Chain (4663). Wrap NVDA, TSLA, and MSTR calls & puts into 1,000 tradeable slips per share and swap straight on Uniswap.",
+    "ERC-20 fractional stock option slips on Robinhood Chain (4663). Trade NVDA, TSLA, and MSTR calls & puts at 1,000 slips per share with 1-click ETH or USDG execution.",
   openGraph: {
-    title: "Clip Markets ($CLIP) — Mint Stock Options as Coins",
+    title: "Slips Market — Fractional Stock Options as ERC-20 Slips",
     description:
-      "Fractional ERC-20 stock option slips on Robinhood Chain (4663). 1 share = 1,000 tradeable ERC-20 slips.",
+      "1 share = 1,000 tradeable ERC-20 slips · Live on Robinhood Chain (4663).",
     type: "website",
-    siteName: "Clip Markets",
+    siteName: "Slips Market",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Clip Markets ($CLIP) — Mint Stock Options as Coins",
+    title: "Slips Market — Fractional Stock Options as ERC-20 Slips",
     description:
-      "Wrap NVDA, TSLA, and MSTR calls & puts into 1,000 ERC-20 slips per share on Robinhood Chain (4663).",
+      "Trade NVDA, TSLA, and MSTR calls & puts as 1,000 ERC-20 slips per share on Robinhood Chain (4663).",
   },
 };
 

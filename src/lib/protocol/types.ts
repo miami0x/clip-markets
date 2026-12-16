@@ -76,8 +76,78 @@ export interface OptionQuote {
   payoffCurve: PayoffPoint[];
 }
 
+export interface OnChainTranche {
+  trancheId: `0x${string}`;
+  slipToken: `0x${string}`;
+  underlying: `0x${string}`;
+  creator: `0x${string}`;
+  symbol: string;
+  underlyingSymbol: string;
+  isCall: boolean;
+  side: OptionSide;
+  strikeUsd: number;
+  strikeE8: string;
+  expiryTimestamp: number;
+  expiryDays: number;
+  expiryLabel: string;
+  maxPayoutPerShareUsd: number;
+  maxPayoutPerShareE6: string;
+  markPricePerSlipUsd: number;
+  markPricePerSlipE8: string;
+  onChainSpotUsd: number;
+  spotUsd: number;
+  quoteUpdatedAt: number;
+  vaultSoldSlips: number;
+  vaultSoldSlipsRaw: string;
+  vaultReservedUsdg: number;
+  writerMintedSlips: number;
+  settled: boolean;
+  settlementSpotUsd: number;
+  payoutPerShareUsd: number;
+  exercisePoolUsdg: number;
+  ivPct: number;
+  delta: number;
+  breakeven: number;
+  blockscoutTokenUrl: string;
+}
+
+export interface StakingDiscountTier {
+  minStakeTokens: number;
+  minStakeRaw: string;
+  discountPct: number;
+}
+
+export interface VaultProtocolSnapshot {
+  vaultBackingUsdg: number;
+  availableLiquidityUsdg: number;
+  totalVaultReservedUsdg: number;
+  totalWriterCollateralUsdg: number;
+  totalUnclaimedCreatorFeesUsdg: number;
+  totalExercisePoolsUsdg: number;
+  protocolFeeBps: number;
+  creatorFeeShareBps: number;
+  cashOutSpreadBps: number;
+  maxQuoteAge: number;
+  wethUsdgPoolFee: number;
+  activeTrancheCount: number;
+  stakingToken: `0x${string}` | null;
+  totalStakedRaw: string;
+  totalStakedFormatted: number;
+  totalFeesDistributedUsdg: number;
+  undistributedRewardsUsdg: number;
+  dripDurationSec: number;
+  discountTiers: StakingDiscountTier[];
+}
+
 export interface ReferenceTranche {
   id: string;
+  trancheId?: `0x${string}`;
+  slipToken?: `0x${string}`;
+  isLiveOnChain?: boolean;
+  maxPayoutPerShareUsd?: number;
+  vaultSoldSlips?: number;
+  settled?: boolean;
+  quoteUpdatedAt?: number;
   symbol: string;
   underlyingAddress: `0x${string}`;
   side: OptionSide;
@@ -97,24 +167,28 @@ export interface ReferenceTranche {
 
 export interface MintCalldataPreview {
   chainId: number;
-  target: `0x${string}` | null;
+  target: `0x${string}`;
   targetLabel: string;
-  functionName: "mintTranche";
+  functionName: "createTranche";
   signature: string;
   args: {
+    name: string;
+    symbol: string;
     underlying: `0x${string}`;
     isCall: boolean;
     strikeE8: string;
     expiry: string;
-    shareAmount: string;
+    maxPayoutPerShareE6: string;
+    initialMarkPriceE8: string;
+    initialSpotE8: string;
   };
   calldata: `0x${string}`;
-  executionMode: "phase-1-dry-run-calldata" | "phase-2-live-onchain";
+  executionMode: "live-onchain-4663";
 }
 
 export interface Eip712MintIntent {
   domain: {
-    name: "Clip Markets";
+    name: "Slips Market";
     version: "1";
     chainId: 4663;
     verifyingContract: `0x${string}`;
@@ -155,23 +229,29 @@ export interface ChainStatus {
 
 export interface MarketsPayload {
   chainId: 4663;
+  executionMode: "live-onchain-4663";
   markets: UnderlyingMarket[];
   unavailableSymbols: string[];
+  onChainTranches: OnChainTranche[];
   referenceTranches: ReferenceTranche[];
+  vaultSnapshot: VaultProtocolSnapshot | null;
   fetchedAt: string;
 }
 
 export interface QuoteResponse {
   quote: OptionQuote;
   market: UnderlyingMarket | null;
+  matchingOnChainTranche: OnChainTranche | null;
   calldataPreview: MintCalldataPreview;
   eip712Intent: Eip712MintIntent;
+  executionMode: "live-onchain-4663";
   generatedAt: string;
 }
 
 export interface ProtocolAdapter {
   getChainStatus(): Promise<ChainStatus>;
   getMarkets(): Promise<MarketsPayload>;
+  getVaultSnapshot(): Promise<VaultProtocolSnapshot | null>;
   buildQuote(input: {
     symbol: string;
     spotUsd?: number;
@@ -181,6 +261,6 @@ export interface ProtocolAdapter {
     ivPct: number;
     shares: number;
   }): Promise<QuoteResponse>;
-  buildMintCalldata(spec: OptionTrancheSpec): MintCalldataPreview;
+  buildMintCalldata(spec: OptionTrancheSpec, quote?: OptionQuote): MintCalldataPreview;
   buildEip712Intent(spec: OptionTrancheSpec, quote: OptionQuote): Eip712MintIntent;
 }

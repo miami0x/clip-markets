@@ -11,7 +11,6 @@ import {
   Terminal,
   Wallet,
 } from "lucide-react";
-import { CLIP_CONTRACTS } from "@/lib/contracts/abis";
 import {
   formatExpiryShort,
   priceOptionSlip,
@@ -21,6 +20,7 @@ import {
 import type {
   ChainStatus,
   MarketsPayload,
+  OnChainTranche,
   OptionSide,
   ReferenceTranche,
   UnderlyingMarket,
@@ -28,10 +28,9 @@ import type {
 import {
   connectRobinhoodWallet,
   getEthereumProvider,
-  ROBINHOOD_EXPLORER_PUBLIC,
   truncateAddress,
 } from "@/lib/wallet/robinhoodWallet";
-import { MintDrawer } from "@/components/MintDrawer";
+import { SlipsTradeDrawer } from "@/components/SlipsTradeDrawer";
 import { PayoffChart } from "@/components/PayoffChart";
 import { Odometer } from "@/components/motion/Odometer";
 
@@ -97,10 +96,15 @@ export function ClearingDeskApp({
   const [refreshing, setRefreshing] = useState(false);
 
   const markets = useMemo(() => marketsData?.markets ?? [], [marketsData]);
+  const onChainTranches = useMemo(
+    () => marketsData?.onChainTranches ?? [],
+    [marketsData]
+  );
   const referenceTranches = useMemo(
     () => marketsData?.referenceTranches ?? [],
     [marketsData]
   );
+  const vaultSnapshot = marketsData?.vaultSnapshot ?? null;
 
   const defaultMarket = useMemo(() => {
     if (markets.length === 0) return null;
@@ -111,28 +115,40 @@ export function ClearingDeskApp({
     return markets[0];
   }, [markets, initialSymbol]);
 
+  const defaultTranche = useMemo(() => {
+    const sym = defaultMarket?.symbol ?? initialSymbol ?? "NVDA";
+    return (
+      referenceTranches.find((t) => t.symbol === sym && t.isLiveOnChain) ??
+      referenceTranches.find((t) => t.symbol === sym) ??
+      referenceTranches[0] ??
+      null
+    );
+  }, [referenceTranches, defaultMarket, initialSymbol]);
+
   const [selectedSymbol, setSelectedSymbol] = useState<string>(
-    defaultMarket?.symbol ?? initialSymbol ?? "NVDA"
+    defaultTranche?.symbol ?? defaultMarket?.symbol ?? initialSymbol ?? "NVDA"
   );
-  const [side, setSide] = useState<OptionSide>("call");
+  const [side, setSide] = useState<OptionSide>(defaultTranche?.side ?? "call");
   const [strikeInput, setStrikeInput] = useState<string>(() =>
-    defaultMarket
-      ? String(roundStrikeClean(defaultMarket.priceUsd * 1.05))
-      : "130"
+    defaultTranche
+      ? String(defaultTranche.strike)
+      : defaultMarket
+        ? String(roundStrikeClean(defaultMarket.priceUsd * 1.05))
+        : "126"
   );
-  const [expiryDays, setExpiryDays] = useState<number>(30);
+  const [expiryDays, setExpiryDays] = useState<number>(
+    defaultTranche?.expiryDays ?? 30
+  );
   const [ivPct, setIvPct] = useState<number>(
-    defaultMarket ? DEFAULT_IV[defaultMarket.symbol] ?? 55 : 58
+    defaultTranche?.ivPct ??
+      (defaultMarket ? DEFAULT_IV[defaultMarket.symbol] ?? 55 : 58)
   );
   const [sharesInput, setSharesInput] = useState<string>("1");
   const [trancheFilter, setTrancheFilter] = useState<"all" | "call" | "put">(
     "all"
   );
   const [activeTrancheId, setActiveTrancheId] = useState<string | null>(
-    referenceTranches.find((t) => t.symbol === (defaultMarket?.symbol ?? "NVDA"))
-      ?.id ??
-      referenceTranches[0]?.id ??
-      null
+    defaultTranche?.id ?? null
   );
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -161,9 +177,28 @@ export function ClearingDeskApp({
     return 1;
   }, [sharesInput]);
 
+  const matchedOnChainTranche: OnChainTranche | null = useMemo(() => {
+    if (activeTrancheId) {
+      const byId = onChainTranches.find(
+        (t) => t.trancheId.toLowerCase() === activeTrancheId.toLowerCase()
+      );
+      if (byId) return byId;
+    }
+    return (
+      onChainTranches.find(
+        (t) =>
+          t.underlyingSymbol === selectedSymbol &&
+          t.side === side &&
+          Math.abs(t.strikeUsd - parsedStrike) < 0.01
+      ) ?? null
+    );
+  }, [activeTrancheId, onChainTranches, selectedSymbol, side, parsedStrike]);
+
   const liveQuote = useMemo(() => {
     if (!activeMarket) return null;
-    const expiryTimestamp = resolveExpiryTimestamp(expiryDays, anchorNowMs);
+    const expiryTimestamp = matchedOnChainTranche
+      ? matchedOnChainTranche.expiryTimestamp
+      : resolveExpiryTimestamp(expiryDays, anchorNowMs);
     return priceOptionSlip({
       symbol: activeMarket.symbol,
       spotUsd: activeMarket.priceUsd,
@@ -176,6 +211,7 @@ export function ClearingDeskApp({
     });
   }, [
     activeMarket,
+    matchedOnChainTranche,
     side,
     parsedStrike,
     expiryDays,
@@ -266,12 +302,22 @@ export function ClearingDeskApp({
     scrollToTop = false
   ) => {
     const found = markets.find((m) => m.symbol === symbol);
+    const liveMatch = onChainTranches.find(
+      (t) => t.underlyingSymbol === symbol && t.side === nextSide
+    );
     setSelectedSymbol(symbol);
-    setActiveTrancheId(null);
-    if (found) {
-      const mult = nextSide === "call" ? 1.05 : 0.95;
-      setStrikeInput(String(roundStrikeClean(found.priceUsd * mult)));
-      setIvPct(DEFAULT_IV[found.symbol] ?? 50);
+    if (liveMatch) {
+      setActiveTrancheId(liveMatch.trancheId);
+      setStrikeInput(String(liveMatch.strikeUsd));
+      setExpiryDays(liveMatch.expiryDays);
+      setIvPct(liveMatch.ivPct);
+    } else {
+      setActiveTrancheId(null);
+      if (found) {
+        const mult = nextSide === "call" ? 1.05 : 0.95;
+        setStrikeInput(String(roundStrikeClean(found.priceUsd * mult)));
+        setIvPct(DEFAULT_IV[found.symbol] ?? 50);
+      }
     }
     if (scrollToTop) {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -290,10 +336,18 @@ export function ClearingDeskApp({
 
   const handleSideToggle = (nextSide: OptionSide) => {
     setSide(nextSide);
-    setActiveTrancheId(null);
-    if (activeMarket) {
-      const mult = nextSide === "call" ? 1.05 : 0.95;
-      setStrikeInput(String(roundStrikeClean(activeMarket.priceUsd * mult)));
+    const liveMatch = onChainTranches.find(
+      (t) => t.underlyingSymbol === selectedSymbol && t.side === nextSide
+    );
+    if (liveMatch) {
+      setActiveTrancheId(liveMatch.trancheId);
+      setStrikeInput(String(liveMatch.strikeUsd));
+    } else {
+      setActiveTrancheId(null);
+      if (activeMarket) {
+        const mult = nextSide === "call" ? 1.05 : 0.95;
+        setStrikeInput(String(roundStrikeClean(activeMarket.priceUsd * mult)));
+      }
     }
   };
 
@@ -369,22 +423,28 @@ export function ClearingDeskApp({
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F2F3F5] text-[#111318]">
-      {/* Top Bar linking back to / */}
+      {/* Top Bar */}
       <header className="sticky top-0 z-30 bg-[#FFFFFF] border-b border-[#111318]">
         <div className="max-w-[1320px] mx-auto px-4 sm:px-6 h-[56px] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 sm:gap-4">
             <Link
               href="/"
               className="font-pixel text-[18px] sm:text-[20px] leading-none tracking-tight shrink-0"
             >
-              <span className="text-[#7C69FF]">CLIP</span> MARKETS.
+              <span className="text-[#7C69FF]">SLIPS</span> MARKET.
             </Link>
             <Link
               href="/"
               className="hidden sm:inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.08em] text-[#525866] hover:text-[#111318] border border-[#111318] px-2.5 py-1 bg-[#F2F3F5]"
             >
               <ArrowLeft className="w-3 h-3" strokeWidth={1.75} />
-              Landing
+              Home
+            </Link>
+            <Link
+              href="/stake"
+              className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#111318] hover:text-[#7C69FF] font-semibold"
+            >
+              Stake
             </Link>
             <span className="hidden md:inline font-mono text-[11px] uppercase tracking-[0.12em] px-2 py-0.5 bg-[#B8F83B] border border-[#111318] font-semibold">
               CLEARING DESK
@@ -451,16 +511,22 @@ export function ClearingDeskApp({
           <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#FFFFFF]/90">
-                ROBINHOOD CHAIN (4663) · 1 SHARE = 1,000 ERC-20 SLIPS
+                ROBINHOOD CHAIN (4663) · 1 SHARE = 1,000 ERC-20 SLIPS · LIVE
+                EXECUTION
               </div>
               <h1 className="font-pixel text-[22px] sm:text-[28px] leading-tight uppercase mt-0.5">
                 FRACTIONAL OPTION CLEARING DESK
               </h1>
             </div>
-            <div className="flex items-center gap-2 font-mono text-[11px]">
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
               <span className="px-2.5 py-1 bg-[#111318] text-[#B8F83B] border border-[#FFFFFF]/40 font-semibold">
-                {markets.length} LIVE EQUITIES
+                {onChainTranches.length} ON-CHAIN TRANCHES
               </span>
+              {vaultSnapshot && (
+                <span className="px-2.5 py-1 bg-[#FFFFFF]/15 text-[#FFFFFF] border border-[#FFFFFF]/60 font-semibold">
+                  VAULT TVL: ${vaultSnapshot.vaultBackingUsdg.toFixed(2)} USDG
+                </span>
+              )}
               <button
                 type="button"
                 onClick={() => void refreshLiveTelemetry(true)}
@@ -483,7 +549,7 @@ export function ClearingDeskApp({
               <div className="mb-5 border border-[#D93838] bg-[#FCECEC] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="font-mono text-[12px] text-[#D93838]">
                   Live Robinhood Chain (4663) stock feeds are currently
-                  unavailable ({marketsError}). No fabricated prices shown.
+                  unavailable ({marketsError}).
                 </div>
                 <button
                   type="button"
@@ -497,27 +563,28 @@ export function ClearingDeskApp({
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              {/* RIGHT COLUMN (Mobile FIRST: order-1): Mint & Price Ticket */}
+              {/* RIGHT COLUMN: Pricer & Live Execution Ticket */}
               <div className="order-1 lg:order-none lg:col-start-8 lg:col-span-5 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-[72px]">
                 <div className="border-2 border-[#111318] bg-[#FFFFFF] shadow-[4px_4px_0px_#111318]">
                   <div className="flex items-center justify-between px-4 py-3 border-b border-[#111318] bg-[#111318] text-[#FFFFFF]">
                     <div>
                       <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#B8F83B]">
-                        BLACK-SCHOLES PRICER · 4663
+                        {matchedOnChainTranche
+                          ? "LIVE ON-CHAIN TRANCHE · 4663"
+                          : "BLACK-SCHOLES PRICER · 4663"}
                       </div>
                       <h2 className="font-pixel text-[17px] leading-tight mt-0.5 uppercase">
-                        Mint &amp; Price Ticket
+                        Trade &amp; Price Ticket
                       </h2>
                     </div>
-                    {liveQuote && (
+                    {(matchedOnChainTranche || liveQuote) && (
                       <span className="font-mono text-[11px] px-2 py-0.5 bg-[#9482FF] text-[#FFFFFF] font-semibold">
-                        {liveQuote.slipTicker}
+                        {matchedOnChainTranche?.symbol ?? liveQuote?.slipTicker}
                       </span>
                     )}
                   </div>
 
                   <div className="p-4 space-y-3.5">
-                    {/* Underlying Stock Selector */}
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <label
@@ -551,7 +618,6 @@ export function ClearingDeskApp({
                       </select>
                     </div>
 
-                    {/* Call / Put Segmented Toggle */}
                     <div
                       className="grid grid-cols-2 border border-[#111318] bg-[#F2F3F5]"
                       role="group"
@@ -581,7 +647,6 @@ export function ClearingDeskApp({
                       </button>
                     </div>
 
-                    {/* Strike Price + Quick Presets */}
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <label
@@ -623,7 +688,6 @@ export function ClearingDeskApp({
                       </div>
                     </div>
 
-                    {/* Expiry Selector */}
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#525866] font-semibold">
@@ -631,9 +695,10 @@ export function ClearingDeskApp({
                         </span>
                         <span className="font-mono text-[10.5px] font-semibold text-[#111318]">
                           {formatExpiryShort(
-                            resolveExpiryTimestamp(expiryDays, anchorNowMs)
-                          )}{" "}
-                          · 21:00 UTC
+                            matchedOnChainTranche
+                              ? matchedOnChainTranche.expiryTimestamp
+                              : resolveExpiryTimestamp(expiryDays, anchorNowMs)
+                          )}
                         </span>
                       </div>
                       <div className="grid grid-cols-5 gap-1.5">
@@ -672,7 +737,6 @@ export function ClearingDeskApp({
                       </div>
                     </div>
 
-                    {/* IV Slider */}
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
                         <label
@@ -693,10 +757,9 @@ export function ClearingDeskApp({
                         step={1}
                         value={ivPct}
                         onChange={(e) => {
-                          setActiveTrancheId(null);
                           setIvPct(Number(e.target.value));
                         }}
-                        className="clip-range"
+                        className="slips-range"
                       />
                       <div className="flex justify-between font-mono text-[9.5px] text-[#525866] mt-1">
                         <span>20%</span>
@@ -705,7 +768,6 @@ export function ClearingDeskApp({
                       </div>
                     </div>
 
-                    {/* Share Amount */}
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <label
@@ -729,24 +791,25 @@ export function ClearingDeskApp({
                         min="0.1"
                         max="100"
                         value={sharesInput}
-                        onChange={(e) => {
-                          setActiveTrancheId(null);
-                          setSharesInput(e.target.value);
-                        }}
+                        onChange={(e) => setSharesInput(e.target.value)}
                         className="w-full h-10 px-3 border border-[#111318] bg-[#F2F3F5] focus:bg-[#FFFFFF] font-mono text-[13.5px] font-semibold text-[#111318] focus:outline-none"
                       />
                     </div>
 
-                    {/* Live Summary Box */}
                     {liveQuote ? (
                       <div className="border border-[#111318] bg-[#F2F3F5] p-3 space-y-2">
                         <div className="flex items-center justify-between border-b border-[#111318] pb-2">
                           <span className="font-mono text-[10.5px] uppercase text-[#525866]">
-                            Fair Price / Slip
+                            {matchedOnChainTranche
+                              ? "On-Chain Mark / Slip"
+                              : "Fair Price / Slip"}
                           </span>
                           <span className="font-mono text-[16px] font-semibold text-[#0E9F6E]">
                             <Odometer
-                              value={formatSlipPrice(liveQuote.pricePerSlip)}
+                              value={formatSlipPrice(
+                                matchedOnChainTranche?.markPricePerSlipUsd ??
+                                  liveQuote.pricePerSlip
+                              )}
                             />
                           </span>
                         </div>
@@ -756,13 +819,14 @@ export function ClearingDeskApp({
                             ${liveQuote.totalOptionValue.toFixed(2)}
                           </div>
 
-                          <div className="text-[#525866]">Collateral Req.</div>
+                          <div className="text-[#525866]">Max Payout / Share</div>
                           <div className="text-right font-semibold text-[#111318]">
-                            {liveQuote.collateralRequired.amount.toLocaleString(
-                              "en-US",
-                              { maximumFractionDigits: 2 }
-                            )}{" "}
-                            {liveQuote.collateralRequired.unit}
+                            $
+                            {(
+                              matchedOnChainTranche?.maxPayoutPerShareUsd ??
+                              Math.round(activeMarket!.priceUsd * 0.35)
+                            ).toFixed(2)}{" "}
+                            USDG
                           </div>
 
                           <div className="text-[#525866]">Breakeven</div>
@@ -783,28 +847,31 @@ export function ClearingDeskApp({
                       onClick={() => setDrawerOpen(true)}
                       className="w-full py-3 px-4 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-50 border border-[#111318] text-[#111318] font-mono font-semibold uppercase tracking-[0.08em] text-[12.5px] transition-colors cursor-pointer"
                     >
-                      Inspect Mint &amp; Calldata
+                      {matchedOnChainTranche
+                        ? `Buy / Trade ${matchedOnChainTranche.symbol} on 4663`
+                        : "Deploy & Trade on Chain 4663"}
                     </button>
                   </div>
                 </div>
               </div>
 
-              {/* LEFT TOP (Mobile THIRD): Live Reference Tranche Board */}
+              {/* LEFT TOP: Live Tranche Board */}
               <div className="order-3 lg:order-none lg:col-start-1 lg:col-span-7 lg:row-start-1">
                 <div className="border border-[#111318] bg-[#FFFFFF]">
                   <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#111318] bg-[#F2F3F5]">
                     <div>
                       <h2 className="font-pixel text-[13px] uppercase text-[#111318]">
-                        Live Reference Tranche Board
+                        Live 4663 Tranche Board
                       </h2>
                       <p className="font-mono text-[10.5px] text-[#525866]">
-                        Real 4663 DEX spot · Click any row to load into pricer
+                        Deployed OptionSlipERC20 tranches lead · Click any row
+                        to trade or price
                       </p>
                     </div>
                     <div
                       className="inline-flex border border-[#111318] bg-[#FFFFFF]"
                       role="group"
-                      aria-label="Filter reference tranches"
+                      aria-label="Filter tranches"
                     >
                       {(["all", "call", "put"] as const).map((tab, i) => (
                         <button
@@ -843,7 +910,7 @@ export function ClearingDeskApp({
                               Expiry
                             </th>
                             <th className="py-2 px-2 font-semibold text-right">
-                              Fair Slip
+                              Slip Price
                             </th>
                             <th className="py-2 px-2 font-semibold text-right">
                               Δ
@@ -878,6 +945,11 @@ export function ClearingDeskApp({
                                     <span className="font-semibold text-[#111318]">
                                       {tranche.slipTicker}
                                     </span>
+                                    {tranche.isLiveOnChain && (
+                                      <span className="px-1.5 py-0.5 bg-[#B8F83B] border border-[#111318] text-[9px] font-semibold text-[#111318]">
+                                        LIVE
+                                      </span>
+                                    )}
                                   </div>
                                 </td>
                                 <td className="hidden sm:table-cell py-2.5 px-2 text-right text-[#525866] whitespace-nowrap">
@@ -910,9 +982,13 @@ export function ClearingDeskApp({
                                       handleLoadTranche(tranche);
                                       setDrawerOpen(true);
                                     }}
-                                    className="px-2 py-0.5 border border-[#111318] bg-[#FFFFFF] hover:bg-[#B8F83B] text-[10.5px] font-semibold text-[#111318] cursor-pointer"
+                                    className={`px-2 py-0.5 border border-[#111318] text-[10.5px] font-semibold cursor-pointer ${
+                                      tranche.isLiveOnChain
+                                        ? "bg-[#B8F83B] hover:bg-[#CCFF66] text-[#111318]"
+                                        : "bg-[#FFFFFF] hover:bg-[#B8F83B] text-[#111318]"
+                                    }`}
                                   >
-                                    Inspect
+                                    {tranche.isLiveOnChain ? "Trade" : "Deploy"}
                                   </button>
                                 </td>
                               </tr>
@@ -923,15 +999,13 @@ export function ClearingDeskApp({
                     </div>
                   ) : (
                     <div className="p-6 text-center font-mono text-[12px] text-[#525866]">
-                      {marketsError
-                        ? "Reference tranches unavailable while upstream DEX feed is down."
-                        : "Loading live Robinhood Chain (4663) tranches…"}
+                      Loading live Robinhood Chain (4663) tranches…
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* LEFT BOTTOM (Mobile SECOND): Payoff Curve & Greeks Strip */}
+              {/* LEFT BOTTOM: Payoff Curve & Greeks Strip */}
               <div className="order-2 lg:order-none lg:col-start-1 lg:col-span-7 lg:row-start-2">
                 {liveQuote ? (
                   <PayoffChart quote={liveQuote} />
@@ -1024,7 +1098,7 @@ export function ClearingDeskApp({
         <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 font-mono text-[11px]">
           <div className="flex flex-wrap items-center gap-3">
             <Link href="/" className="font-pixel text-[16px]">
-              <span className="text-[#9482FF]">CLIP</span> MARKETS.
+              <span className="text-[#9482FF]">SLIPS</span> MARKET.
             </Link>
             <span className="text-[#B8F83B]">
               4663
@@ -1036,6 +1110,12 @@ export function ClearingDeskApp({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/stake"
+              className="px-2.5 py-1 border border-[#FFFFFF]/35 hover:border-[#B8F83B]"
+            >
+              /stake
+            </Link>
             <a
               href="/api/proof.json"
               target="_blank"
@@ -1070,26 +1150,19 @@ export function ClearingDeskApp({
               )}
               Copy MCP curl
             </button>
-            {CLIP_CONTRACTS.clipToken && (
-              <a
-                href={`${ROBINHOOD_EXPLORER_PUBLIC}/token/${CLIP_CONTRACTS.clipToken}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-2.5 py-1 border border-[#9482FF] text-[#9482FF]"
-              >
-                $CLIP CA
-              </a>
-            )}
           </div>
         </div>
       </footer>
 
-      <MintDrawer
+      <SlipsTradeDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         params={drawerParams}
+        activeOnChainTranche={matchedOnChainTranche}
+        vaultSnapshot={vaultSnapshot}
         walletAddress={walletAddress}
         onConnectWallet={handleConnectWallet}
+        onTxConfirmed={() => void refreshLiveTelemetry(false)}
       />
     </div>
   );

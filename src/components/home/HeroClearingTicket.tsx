@@ -9,7 +9,7 @@ import { Odometer } from "@/components/motion/Odometer";
 interface HeroClearingTicketProps {
   tranche: ReferenceTranche | null;
   anchorNowMs: number;
-  onOpenMint: () => void;
+  onOpenTrade: () => void;
 }
 
 function formatSlipPrice(val: number): string {
@@ -32,7 +32,7 @@ function formatCountdown(expiryTimestampSec: number, nowMs: number): string {
 export function HeroClearingTicket({
   tranche,
   anchorNowMs,
-  onOpenMint,
+  onOpenTrade,
 }: HeroClearingTicketProps) {
   const [nowMs, setNowMs] = useState(anchorNowMs);
 
@@ -68,20 +68,27 @@ export function HeroClearingTicket({
         className="absolute -top-[3px] -right-[3px] w-[6px] h-[6px] bg-[#FFFFFF]"
       />
 
-      {/* Row 1: Slip Ticker + CALL/PUT Badge */}
+      {/* Row 1: Slip Ticker + LIVE ON-CHAIN / CALL-PUT Badge */}
       <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[#FFFFFF]/75">
         <div className="font-pixel text-[18px] sm:text-[21px] leading-none tracking-tight text-[#FFFFFF] truncate">
           {tranche.slipTicker}
         </div>
-        <span
-          className={`font-mono text-[10px] font-semibold uppercase tracking-[0.12em] px-2 py-0.5 shrink-0 ${
-            tranche.side === "call"
-              ? "bg-[#B8F83B] text-[#111318]"
-              : "bg-[#D93838] text-[#FFFFFF]"
-          }`}
-        >
-          {tranche.side}
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {tranche.isLiveOnChain && (
+            <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.1em] px-1.5 py-0.5 bg-[#111318] text-[#B8F83B] border border-[#FFFFFF]/40">
+              ON-CHAIN
+            </span>
+          )}
+          <span
+            className={`font-mono text-[10px] font-semibold uppercase tracking-[0.12em] px-2 py-0.5 ${
+              tranche.side === "call"
+                ? "bg-[#B8F83B] text-[#111318]"
+                : "bg-[#D93838] text-[#FFFFFF]"
+            }`}
+          >
+            {tranche.side}
+          </span>
+        </div>
       </div>
 
       {/* Row 2: 2-Column Split — Fair Slip Price & Expiry Countdown */}
@@ -124,10 +131,10 @@ export function HeroClearingTicket({
 
         <button
           type="button"
-          onClick={onOpenMint}
+          onClick={onOpenTrade}
           className="px-4 py-2.5 bg-[#B8F83B] hover:bg-[#CCFF66] text-[#111318] font-mono text-[11.5px] font-semibold uppercase tracking-[0.08em] border border-[#111318] transition-colors cursor-pointer shrink-0"
         >
-          MINT OPTION SLIPS
+          {tranche.isLiveOnChain ? "BUY / TRADE SLIPS" : "DEPLOY & TRADE"}
         </button>
       </div>
     </div>

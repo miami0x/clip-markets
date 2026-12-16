@@ -1,14 +1,14 @@
 import { connection, NextResponse } from "next/server";
 import {
-  clipProtocolAdapter,
   ROBINHOOD_CHAIN_ID,
+  slipsProtocolAdapter,
   UpstreamUnavailableError,
 } from "@/lib/protocol/adapter";
 
 export async function GET() {
   await connection();
   try {
-    const payload = await clipProtocolAdapter.getMarkets();
+    const payload = await slipsProtocolAdapter.getMarkets();
     return NextResponse.json(payload, {
       status: 200,
       headers: {
@@ -21,9 +21,12 @@ export async function GET() {
     return NextResponse.json(
       {
         chainId: ROBINHOOD_CHAIN_ID,
+        executionMode: "live-onchain-4663",
         status: "unavailable",
         markets: [],
+        onChainTranches: [],
         referenceTranches: [],
+        vaultSnapshot: null,
         error:
           err instanceof Error
             ? err.message

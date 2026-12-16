@@ -14,8 +14,8 @@ export function Odometer({
   let digitIdx = 0;
 
   return (
-    <span className={`clip-odo ${className}`}>
-      <span className="clip-odo-sr">{value}</span>
+    <span className={`slips-odo ${className}`}>
+      <span className="slips-odo-sr">{value}</span>
       {Array.from(value).map((ch, idx) => {
         const isDigit = ch >= "0" && ch <= "9";
         if (!isDigit) {
@@ -32,8 +32,8 @@ export function Odometer({
         } as CSSProperties;
 
         return (
-          <span key={`d-${idx}`} className="clip-odo-digit" aria-hidden="true">
-            <span className="clip-odo-col" style={style}>
+          <span key={`d-${idx}`} className="slips-odo-digit" aria-hidden="true">
+            <span className="slips-odo-col" style={style}>
               {DIGITS.map((d) => (
                 <span key={d}>{d}</span>
               ))}

@@ -142,7 +142,7 @@ export function Decode({
     <Tag
       ref={ref as never}
       id={id}
-      className={`clip-decode ${className}`}
+      className={`slips-decode ${className}`}
       data-decode="done"
       aria-label={plainLabel}
     >
