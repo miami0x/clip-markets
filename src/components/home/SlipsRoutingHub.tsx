@@ -264,7 +264,7 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
             {/* How Slips Trade Callout */}
             <div className="border border-[#111318] bg-[#F2F3F5] p-4 space-y-2">
               <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#7C69FF] font-semibold">
-                HOW SLIPS TRADE · SLIPS MARKET VS. GMGN / UNISWAP
+                HOW SLIPS TRADE · SLIPS MARKET VS. UNISWAP
               </div>
               <p className="text-[12.5px] text-[#111318] leading-relaxed">
                 <strong>Primary execution is directly on Slips Market</strong>{" "}
@@ -279,8 +279,8 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
                 <strong className="text-[#111318]">
                   single-sided slip asks
                 </strong>{" "}
-                on Uniswap V3 (zero USDG LP at risk) to surface on aggregators
-                like GMGN while{" "}
+                on Uniswap V3 (zero USDG LP at risk) for secondary DEX discovery
+                while{" "}
                 <code className="font-mono text-[11px] text-[#111318]">
                   SlipsVault
                 </code>{" "}

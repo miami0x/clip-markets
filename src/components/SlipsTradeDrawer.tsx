@@ -32,6 +32,7 @@ import {
   fetchLiveWethPriceUsd,
   fetchMaxBuyableUsdg,
   fetchUserLastBuyTimestamp,
+  fetchUserOpenPositions,
   fetchUserProtocolState,
   formatWalletError,
   quoteOnChainBuy,
@@ -39,8 +40,11 @@ import {
   ROBINHOOD_EXPLORER_PUBLIC,
   truncateAddress,
   watchSlipAsset,
+  type UserOpenPosition,
   type UserProtocolState,
 } from "@/lib/wallet/robinhoodWallet";
+
+export type TradeTab = "buy" | "write" | "manage" | "create";
 
 interface SlipsTradeDrawerProps {
   open: boolean;
@@ -59,9 +63,9 @@ interface SlipsTradeDrawerProps {
   walletAddress: `0x${string}` | null;
   onConnectWallet: () => Promise<`0x${string}` | null>;
   onTxConfirmed?: () => void;
+  initialTab?: TradeTab;
+  openPosition?: UserOpenPosition | null;
 }
-
-type TradeTab = "buy" | "write" | "manage" | "create";
 
 const QUICK_USD_CHIPS = [5, 10, 25, 50, 100] as const;
 
@@ -81,8 +85,12 @@ export function SlipsTradeDrawer({
   walletAddress,
   onConnectWallet,
   onTxConfirmed,
+  initialTab,
+  openPosition = null,
 }: SlipsTradeDrawerProps) {
-  const [tab, setTab] = useState<TradeTab>("buy");
+  const [tab, setTab] = useState<TradeTab>(initialTab ?? "buy");
+  const [fetchedDrawerPosition, setFetchedDrawerPosition] =
+    useState<UserOpenPosition | null>(null);
   const [payAsset, setPayAsset] = useState<"USDG" | "ETH">("USDG");
   const [orderUsdInput, setOrderUsdInput] = useState<string>("10");
   const [writeSharesInput, setWriteSharesInput] = useState<string>("0.1");
@@ -262,7 +270,11 @@ export function SlipsTradeDrawer({
           const hasLive = Boolean(
             activeOnChainTranche ?? parsed.matchingOnChainTranche
           );
-          setTab(hasLive ? "buy" : "create");
+          if (initialTab) {
+            setTab(initialTab);
+          } else {
+            setTab(hasLive ? "buy" : "create");
+          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -286,7 +298,56 @@ export function SlipsTradeDrawer({
       cancelled = true;
       window.removeEventListener("keydown", onKey);
     };
-  }, [open, params, activeOnChainTranche, onClose]);
+  }, [open, params, activeOnChainTranche, initialTab, onClose]);
+
+  // Fetch single-tranche live PnL position when not supplied via openPosition prop
+  const hasMatchingOpenPositionProp = Boolean(
+    openPosition &&
+      liveTranche &&
+      openPosition.tranche.trancheId.toLowerCase() ===
+        liveTranche.trancheId.toLowerCase()
+  );
+  const spreadBpsForPosition = vaultSnapshot?.cashOutSpreadBps ?? 400;
+
+  useEffect(() => {
+    if (!open || !walletAddress || !liveTranche || hasMatchingOpenPositionProp) {
+      return;
+    }
+    let cancelled = false;
+    void fetchUserOpenPositions(walletAddress, [liveTranche], {
+      cashOutSpreadBps: spreadBpsForPosition,
+      spotBySymbol:
+        params.spotUsd > 0 ? { [params.symbol]: params.spotUsd } : undefined,
+    })
+      .then((list) => {
+        if (!cancelled) {
+          setFetchedDrawerPosition(list[0] ?? null);
+        }
+      })
+      .catch(() => {
+        // Keep previous position silently on transient RPC issue
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    open,
+    walletAddress,
+    liveTranche,
+    hasMatchingOpenPositionProp,
+    spreadBpsForPosition,
+    params.symbol,
+    params.spotUsd,
+  ]);
+
+  const drawerPosition: UserOpenPosition | null = hasMatchingOpenPositionProp
+    ? openPosition
+    : fetchedDrawerPosition &&
+        liveTranche &&
+        fetchedDrawerPosition.tranche.trancheId.toLowerCase() ===
+          liveTranche.trancheId.toLowerCase()
+      ? fetchedDrawerPosition
+      : null;
 
   // Refresh live WETH/USDG spot price when drawer opens
   useEffect(() => {
@@ -740,7 +801,7 @@ export function SlipsTradeDrawer({
           {(
             [
               { key: "buy", label: "1. Buy" },
-              { key: "write", label: "2. Write" },
+              { key: "write", label: "2. Mint" },
               { key: "manage", label: "3. Exit / LP" },
               { key: "create", label: "4. Create" },
             ] as const
@@ -827,7 +888,7 @@ export function SlipsTradeDrawer({
                         : "bg-[#9482FF] text-[#FFFFFF]"
                     }`}
                   >
-                    {liveTranche.vaultEnabled ? "CANONICAL LP" : "WRITER MODE B"}
+                    {liveTranche.vaultEnabled ? "CANONICAL LP" : "SELF-BACKED MINT"}
                   </span>
                 </div>
                 <a
@@ -877,6 +938,123 @@ export function SlipsTradeDrawer({
               </div>
             </div>
           )}
+
+          {/* Live Open Position + PnL Strip (shown when user holds this tranche) */}
+          {liveTranche &&
+            !loading &&
+            walletAddress &&
+            (drawerPosition || userSlipBal.raw > BigInt(0)) && (() => {
+              const pos = drawerPosition;
+              const heldSlips = pos?.slipBalanceFormatted ?? userSlipBal.formatted;
+              const liveSpot =
+                pos?.spotUsd ??
+                (params.spotUsd > 0 ? params.spotUsd : liveTranche.spotUsd);
+              const isItm =
+                pos?.isItm ??
+                (liveTranche.side === "call"
+                  ? liveSpot > liveTranche.strikeUsd
+                  : liveSpot < liveTranche.strikeUsd);
+              const netCashOut =
+                pos?.liveNetCashOutUsdg ??
+                (liveTranche.settled
+                  ? heldSlips * (liveTranche.payoutPerShareUsd / 1_000)
+                  : heldSlips *
+                    liveTranche.markPricePerSlipUsd *
+                    (1 - cashOutSpreadPct / 100));
+              const pnlUsd = pos?.unrealizedPnlUsdg ?? null;
+              const pnlPct = pos?.unrealizedPnlPct ?? null;
+              const isPositive = pnlUsd !== null && pnlUsd >= 0;
+
+              return (
+                <div className="border-2 border-[#111318] bg-[#FFFFFF] shadow-[3px_3px_0px_#111318]">
+                  <div className="px-3.5 py-2 border-b border-[#111318] bg-[#F2F3F5] flex flex-wrap items-center justify-between gap-2 font-mono text-[10.5px]">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-semibold uppercase text-[#111318]">
+                        Your Position
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 text-[9.5px] font-semibold uppercase ${
+                          liveTranche.side === "call"
+                            ? "bg-[#0E9F6E] text-[#FFFFFF]"
+                            : "bg-[#D93838] text-[#FFFFFF]"
+                        }`}
+                      >
+                        {liveTranche.side}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 text-[9.5px] font-semibold uppercase border border-[#111318] ${
+                          isItm
+                            ? "bg-[#B8F83B] text-[#111318]"
+                            : "bg-[#FFFFFF] text-[#525866]"
+                        }`}
+                      >
+                        {isItm ? "ITM" : "OTM"}
+                      </span>
+                    </div>
+                    {tab !== "manage" && (
+                      <button
+                        type="button"
+                        onClick={() => setTab("manage")}
+                        className="px-2 py-0.5 bg-[#B8F83B] hover:bg-[#CCFF66] border border-[#111318] font-semibold uppercase text-[10px] text-[#111318] cursor-pointer"
+                      >
+                        Cash Out →
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y sm:divide-y-0 divide-[#111318] font-mono text-[11px]">
+                    <div className="p-2.5">
+                      <div className="text-[9px] uppercase text-[#525866]">
+                        Slips Held
+                      </div>
+                      <div className="font-semibold text-[#111318] mt-0.5">
+                        {heldSlips.toLocaleString("en-US", {
+                          maximumFractionDigits: 2,
+                        })}
+                      </div>
+                    </div>
+                    <div className="p-2.5">
+                      <div className="text-[9px] uppercase text-[#525866]">
+                        Avg Entry → Mark
+                      </div>
+                      <div className="font-semibold text-[#111318] mt-0.5 truncate">
+                        {pos?.hasBuyCostBasis && pos.avgEntryPriceUsd !== null
+                          ? `$${pos.avgEntryPriceUsd.toFixed(4)} → $${liveTranche.markPricePerSlipUsd.toFixed(4)}`
+                          : `Mint / Transfer`}
+                      </div>
+                    </div>
+                    <div className="p-2.5">
+                      <div className="text-[9px] uppercase text-[#525866]">
+                        Net Cash-Out
+                      </div>
+                      <div className="font-semibold text-[#111318] mt-0.5">
+                        ${netCashOut.toFixed(2)}
+                      </div>
+                    </div>
+                    <div className="p-2.5">
+                      <div className="text-[9px] uppercase text-[#525866]">
+                        Unrealized PnL
+                      </div>
+                      {pnlUsd !== null && pnlPct !== null ? (
+                        <div
+                          className={`font-bold mt-0.5 ${
+                            isPositive ? "text-[#0E9F6E]" : "text-[#D93838]"
+                          }`}
+                        >
+                          {isPositive ? "+" : "-"}$
+                          {Math.abs(pnlUsd).toFixed(2)} (
+                          {isPositive ? "+" : ""}
+                          {pnlPct.toFixed(1)}%)
+                        </div>
+                      ) : (
+                        <div className="font-semibold text-[#525866] mt-0.5">
+                          Mint / Transfer
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
           {/* TX Status Banner */}
           {txPending && txStep && (
@@ -938,8 +1116,8 @@ export function SlipsTradeDrawer({
                         {params.symbol} {params.side.toUpperCase()} $
                         {params.strike}
                       </strong>{" "}
-                      yet. Deploy it permissionlessly as a Writer-Backed (Mode
-                      B) strike on Chain 4663 to earn 25% of USDG fees.
+                      yet. Deploy it permissionlessly as a Self-Backed Mint
+                      (Mode B) strike on Chain 4663 to earn 25% of USDG fees.
                     </p>
                     <button
                       type="button"
@@ -986,12 +1164,12 @@ export function SlipsTradeDrawer({
                       <div className="border border-[#7C69FF] bg-[#F5F3FF] p-3.5 space-y-2 font-mono text-[11.5px]">
                         <div className="flex items-center gap-1.5 font-semibold text-[#7C69FF] uppercase">
                           <ShieldAlert className="w-4 h-4 shrink-0" strokeWidth={2} />
-                          <span>Writer-Backed Custom Strike (Mode B Only)</span>
+                          <span>Self-Backed Custom Strike (Mode B Only)</span>
                         </div>
                         <p className="text-[#525866] leading-relaxed">
                           This custom strike is isolated from the shared
                           canonical LP vault (<code>vaultEnabled = false</code>).
-                          Switch to the <strong>Write (Mode B)</strong> tab to
+                          Switch to the <strong>2. Mint (Mode B)</strong> tab to
                           mint self-backed slips with isolated USDG collateral.
                         </p>
                         <button
@@ -999,7 +1177,7 @@ export function SlipsTradeDrawer({
                           onClick={() => setTab("write")}
                           className="px-3 py-1.5 bg-[#111318] text-[#B8F83B] font-semibold uppercase text-[10.5px] cursor-pointer"
                         >
-                          Switch to Write (Mode B) →
+                          Switch to Mint (Mode B) →
                         </button>
                       </div>
                     ) : vaultBackingUsdg === 0 || effectiveMaxBuyableUsd === 0 ? (
@@ -1017,8 +1195,8 @@ export function SlipsTradeDrawer({
                         </div>
                         <p className="text-[#525866] leading-relaxed">
                           {vaultBackingUsdg === 0
-                            ? "Canonical vault LP is currently at $0.00 — deposit USDG LP in the Exit / LP tab or /stake to activate instant vault buys, or switch to Write (Mode B) to mint self-backed slips."
-                            : `Live maxBuyableUsdg for ${liveTranche.symbol} is currently $0.00 under the ${maxTrancheUtilPct}% per-tranche LP cap. Deposit more USDG LP in Exit / LP or /stake, or switch to Write (Mode B) to mint self-backed slips.`}
+                            ? "Canonical vault LP is currently at $0.00 — deposit USDG LP in the Exit / LP tab or /stake to activate instant vault buys, or switch to Mint (Mode B) to mint self-backed slips."
+                            : `Live maxBuyableUsdg for ${liveTranche.symbol} is currently $0.00 under the ${maxTrancheUtilPct}% per-tranche LP cap. Deposit more USDG LP in Exit / LP or /stake, or switch to Mint (Mode B) to mint self-backed slips.`}
                         </p>
                         <div className="flex flex-wrap gap-2">
                           <button
@@ -1040,7 +1218,7 @@ export function SlipsTradeDrawer({
                             onClick={() => setTab("write")}
                             className="px-3 py-1.5 bg-[#111318] text-[#FFFFFF] font-semibold uppercase text-[10.5px] cursor-pointer"
                           >
-                            Write (Mode B)
+                            Mint (Mode B)
                           </button>
                         </div>
                       </div>
@@ -1262,7 +1440,7 @@ export function SlipsTradeDrawer({
                 <div className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[#7C69FF] font-semibold">
                   <span className="inline-flex items-center gap-1.5">
                     <Info className="w-3.5 h-3.5" strokeWidth={2} />
-                    HOW SLIPS TRADE (SLIPS MARKET VS. GMGN / UNISWAP)
+                    HOW SLIPS TRADE (SLIPS MARKET VS. UNISWAP)
                   </span>
                   <Link
                     href="/docs#tradability"
@@ -1284,8 +1462,8 @@ export function SlipsTradeDrawer({
                   <strong className="text-[#111318]">
                     single-sided slip asks
                   </strong>{" "}
-                  on Uniswap V3 (no USDG LP at risk) to surface on aggregators
-                  like GMGN while{" "}
+                  on Uniswap V3 (no USDG LP at risk) for secondary DEX
+                  discovery while{" "}
                   <code className="font-mono text-[10.5px] text-[#111318]">
                     SlipsVault
                   </code>{" "}
@@ -1295,19 +1473,19 @@ export function SlipsTradeDrawer({
             </div>
           )}
 
-          {/* TAB 2: MODE B — WRITER MINT (100% ISOLATED COLLATERAL) */}
+          {/* TAB 2: MODE B — SELF-BACKED MINT (100% ISOLATED COLLATERAL) */}
           {!loading && tab === "write" && (
             <div className="border border-[#111318] bg-[#FFFFFF] p-4 space-y-3.5">
               {!liveTranche ? (
                 <div className="font-mono text-[12px] text-[#525866]">
                   Deploy this tranche on the Create tab first before minting
-                  writer-collateralized slips.
+                  self-backed slips.
                 </div>
               ) : (
                 <>
                   <div>
                     <div className="font-mono text-[11px] font-semibold uppercase text-[#111318]">
-                      Mode B · Writer Mint (100% Isolated USDG Collateral)
+                      Mode B · Self-Backed Mint (100% Isolated USDG Collateral)
                     </div>
                     <p className="text-[12px] text-[#525866] mt-1">
                       Lock exact USDG max-payout collateral isolated from LP
@@ -1360,7 +1538,7 @@ export function SlipsTradeDrawer({
                     className="w-full py-3 px-4 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-50 border border-[#111318] font-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[#111318] cursor-pointer"
                   >
                     {txPending
-                      ? "Minting Writer Slips…"
+                      ? "Minting Slips…"
                       : walletAddress
                         ? `Approve & Mint ${liveTranche.symbol}`
                         : "Connect 4663 Wallet to Mint"}
@@ -1534,7 +1712,7 @@ export function SlipsTradeDrawer({
               <div className="border border-[#111318] bg-[#FFFFFF] p-4 space-y-3">
                 <div>
                   <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-[#9482FF] text-[#FFFFFF] font-mono text-[10px] font-semibold uppercase mb-1.5">
-                    Writer-Backed (Mode B · Earn 25% USDG Fees)
+                    Self-Backed Mint (Mode B · Earn 25% USDG Fees)
                   </div>
                   <p className="text-[12px] text-[#525866] leading-relaxed">
                     Deploy{" "}
@@ -1547,7 +1725,7 @@ export function SlipsTradeDrawer({
                     </code>{" "}
                     on Robinhood Chain (4663). Custom strikes are{" "}
                     <strong className="text-[#111318]">
-                      writer-backed (isolated collateral)
+                      self-backed (isolated collateral)
                     </strong>{" "}
                     and never draw from the shared canonical LP vault. The
                     deploying wallet earns 25% of all USDG protocol fees on this
@@ -1611,13 +1789,14 @@ export function SlipsTradeDrawer({
                 <p className="text-[11.5px] text-[#525866] leading-relaxed">
                   Custom strikes do not auto-create a Uniswap USDG pool. After
                   deploying, mint slips on the{" "}
-                  <strong className="text-[#111318]">Write (Mode B)</strong> tab
+                  <strong className="text-[#111318]">2. Mint (Mode B)</strong> tab
                   using isolated USDG collateral — then transfer them, sell
                   peer-to-peer, or list{" "}
                   <strong className="text-[#111318]">
                     single-sided slip asks
                   </strong>{" "}
-                  on Uniswap V3 to surface on GMGN without risking USDG LP.
+                  on Uniswap V3 for secondary DEX liquidity without risking USDG
+                  LP.
                 </p>
               </div>
 

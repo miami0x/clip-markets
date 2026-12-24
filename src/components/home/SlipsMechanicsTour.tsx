@@ -32,9 +32,9 @@ const MECHANIC_STEPS = [
   },
   {
     num: "02",
-    tag: "MODE B · WRITE",
+    tag: "MODE B · MINT",
     title: "Mint 1,000 Slips Per Share",
-    desc: "Writers deposit 100% isolated USDG max-payout collateral into SlipsVault to mint 1,000 fungible ERC-20 slips per share — completely segregated from LP reserves.",
+    desc: "Self-backed minters deposit 100% isolated USDG max-payout collateral into SlipsVault to mint 1,000 fungible ERC-20 slips per share — completely segregated from LP reserves.",
     formulaA: "Slips_minted = Shares × 1,000",
     formulaB: "Collateral   = Shares × maxPayoutPerShare",
   },

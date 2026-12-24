@@ -29,7 +29,7 @@ import {
   ROBINHOOD_EXPLORER_PUBLIC,
   truncateAddress,
 } from "@/lib/wallet/robinhoodWallet";
-import { SLIPS_GITHUB_URL } from "@/lib/siteConfig";
+import { SLIPS_GITHUB_URL, SLIPS_X_URL } from "@/lib/siteConfig";
 import { TopbarSocialCluster } from "@/components/TopbarSocialCluster";
 import { WalletConnectControl } from "@/components/WalletConnectControl";
 import { Decode } from "@/components/motion/Decode";
@@ -1088,6 +1088,17 @@ export function SplitLandingApp({
                   GitHub
                   <ArrowUpRight className="w-3 h-3" strokeWidth={1.75} />
                 </a>
+                {SLIPS_X_URL && (
+                  <a
+                    href={SLIPS_X_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 border border-[#FFFFFF]/40 hover:border-[#B8F83B] text-[#FFFFFF]"
+                  >
+                    X
+                    <ArrowUpRight className="w-3 h-3" strokeWidth={1.75} />
+                  </a>
+                )}
                 <a
                   href="/api/proof.json"
                   target="_blank"

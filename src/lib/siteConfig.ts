@@ -1,6 +1,6 @@
 const DEFAULT_SLIPS_TOKEN_CA = "";
 const DEFAULT_SLIPS_GITHUB_URL = "https://github.com/slipsmarket/Slips-Market";
-const DEFAULT_SLIPS_X_URL = "";
+const DEFAULT_SLIPS_X_URL = "https://x.com/SlipsMarket";
 
 export const SLIPS_TOKEN_CA = (
   process.env.NEXT_PUBLIC_SLIPS_TOKEN_CA ?? DEFAULT_SLIPS_TOKEN_CA

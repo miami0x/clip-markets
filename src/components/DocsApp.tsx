@@ -12,7 +12,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { SLIPS_CONTRACTS } from "@/lib/contracts/abis";
-import { SLIPS_GITHUB_URL } from "@/lib/siteConfig";
+import { SLIPS_GITHUB_URL, SLIPS_X_URL } from "@/lib/siteConfig";
 import type { ChainStatus, MarketsPayload } from "@/lib/protocol/types";
 import {
   connectRobinhoodWallet,
@@ -35,7 +35,7 @@ const TOC_ITEMS = [
   { id: "what-is-slips", num: "01", label: "What Is Slips Market?" },
   { id: "how-to-buy", num: "02", label: "How to Buy Slips" },
   { id: "pricing-expiry", num: "03", label: "Pricing, Cashing Out & Expiry" },
-  { id: "tradability", num: "04", label: "Tradability (Vault vs. GMGN)" },
+  { id: "tradability", num: "04", label: "Tradability (Vault vs. Uniswap)" },
   { id: "earn", num: "05", label: "3 Ways to Earn" },
   { id: "security-contracts", num: "06", label: "Guardrails & 4663 Contracts" },
 ] as const;
@@ -290,8 +290,8 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
             <p className="font-mono text-[12.5px] sm:text-[13px] text-[#FFFFFF]/95 leading-relaxed">
               Everything you need to buy fractional stock option slips, exit
               early or exercise at expiry, understand how Slips Market interacts
-              with GMGN &amp; Uniswap, earn USDG yield, and verify every live
-              4663 contract.
+              with Uniswap &amp; external DEXs, earn USDG yield, and verify
+              every live 4663 contract.
             </p>
           </div>
 
@@ -646,7 +646,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
             </section>
 
             {/* ============================================================ */}
-            {/* SECTION 04: TRADABILITY (SLIPS MARKET VS GMGN / UNISWAP)     */}
+            {/* SECTION 04: TRADABILITY (SLIPS MARKET VS UNISWAP)            */}
             {/* ============================================================ */}
             <section
               id="tradability"
@@ -657,7 +657,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                   04 · MARKET STRUCTURE
                 </div>
                 <h2 className="font-pixel text-[22px] sm:text-[26px] uppercase text-[#111318] mt-1">
-                  How Slip Tradability Works (Slips Market vs. GMGN / Uniswap)
+                  How Slip Tradability Works (Slips Market vs. Uniswap)
                 </h2>
               </div>
 
@@ -665,7 +665,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                 A common question from token traders is:{" "}
                 <em>
                   &ldquo;If slips are standard ERC-20 tokens, why don&apos;t I
-                  see a default Slip/USDG liquidity pool on GMGN right after
+                  see a default Slip/USDG liquidity pool on Uniswap right after
                   buying?&rdquo;
                 </em>{" "}
                 The short answer: standard constant-product AMM pools are built
@@ -731,19 +731,19 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                       <td className="py-3.5 px-4 font-mono font-semibold text-[#7C69FF] whitespace-nowrap">
                         Single-Sided V3 Asks
                         <div className="text-[10px] text-[#7C69FF]">
-                          OPTIONAL · GMGN
+                          OPTIONAL · UNISWAP V3
                         </div>
                       </td>
                       <td className="py-3.5 px-4 border-l border-[#111318] text-[#111318]">
-                        Holders or Mode B writers deposit{" "}
+                        Holders or Mode B minters deposit{" "}
                         <strong>only slip tokens</strong> into a Uniswap V3
                         concentrated range above current price (zero USDG LP
                         deposited).
                       </td>
                       <td className="py-3.5 px-4 border-l border-[#111318] text-[#525866]">
-                        Makes a slip discoverable and buyable on aggregators
-                        like <strong>GMGN</strong> with zero USDG LP risk —
-                        while{" "}
+                        Makes a slip discoverable and buyable on{" "}
+                        <strong>Uniswap &amp; external DEXs</strong> with zero
+                        USDG LP risk — while{" "}
                         <code className="font-mono text-[11.5px] text-[#111318]">
                           SlipsVault
                         </code>{" "}
@@ -788,9 +788,9 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                       </code>
                       . Custom strikes run in{" "}
                       <strong className="text-[#111318]">
-                        Mode B (Writer-Backed)
+                        Mode B (Self-Backed Mint)
                       </strong>{" "}
-                      with isolated writer collateral — they never touch shared
+                      with isolated USDG collateral — they never touch shared
                       canonical LP, and the creator earns{" "}
                       <strong className="text-[#111318]">
                         25% of all USDG protocol fees
@@ -1164,6 +1164,16 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
             >
               GitHub
             </a>
+            {SLIPS_X_URL && (
+              <a
+                href={SLIPS_X_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2.5 py-1 border border-[#FFFFFF]/35 hover:border-[#B8F83B]"
+              >
+                X
+              </a>
+            )}
             <Link
               href="/desk"
               className="px-2.5 py-1 border border-[#FFFFFF]/35 hover:border-[#B8F83B]"

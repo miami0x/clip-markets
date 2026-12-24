@@ -27,14 +27,16 @@ import type {
 import {
   connectRobinhoodWallet,
   disconnectRobinhoodWallet,
+  fetchUserOpenPositions,
   formatWalletError,
   getEthereumProvider,
   restoreConnectedWallet,
+  type UserOpenPosition,
 } from "@/lib/wallet/robinhoodWallet";
-import { SLIPS_GITHUB_URL } from "@/lib/siteConfig";
+import { SLIPS_GITHUB_URL, SLIPS_X_URL } from "@/lib/siteConfig";
 import { TopbarSocialCluster } from "@/components/TopbarSocialCluster";
 import { WalletConnectControl } from "@/components/WalletConnectControl";
-import { SlipsTradeDrawer } from "@/components/SlipsTradeDrawer";
+import { SlipsTradeDrawer, type TradeTab } from "@/components/SlipsTradeDrawer";
 import { PayoffChart } from "@/components/PayoffChart";
 import { Odometer } from "@/components/motion/Odometer";
 
@@ -156,11 +158,16 @@ export function ClearingDeskApp({
   );
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerInitialTab, setDrawerInitialTab] = useState<
+    TradeTab | undefined
+  >(undefined);
   const [walletAddress, setWalletAddress] = useState<`0x${string}` | null>(null);
   const [walletName, setWalletName] = useState<string | null>(null);
   const [walletConnecting, setWalletConnecting] = useState(false);
   const [walletNotice, setWalletNotice] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [openPositions, setOpenPositions] = useState<UserOpenPosition[]>([]);
+  const [positionsLoading, setPositionsLoading] = useState(false);
 
   const activeMarket: UnderlyingMarket | null = useMemo(() => {
     if (markets.length === 0) return null;
@@ -404,7 +411,86 @@ export function ClearingDeskApp({
     setWalletAddress(null);
     setWalletName(null);
     setWalletNotice(null);
+    setOpenPositions([]);
   }, []);
+
+  const spotBySymbol = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const m of markets) {
+      map[m.symbol] = m.priceUsd;
+    }
+    return map;
+  }, [markets]);
+
+  const cashOutSpreadBps = vaultSnapshot?.cashOutSpreadBps ?? 400;
+
+  const refreshOpenPositions = useCallback(async () => {
+    if (!walletAddress || onChainTranches.length === 0) {
+      setOpenPositions([]);
+      return;
+    }
+    setPositionsLoading(true);
+    try {
+      const list = await fetchUserOpenPositions(
+        walletAddress,
+        onChainTranches,
+        {
+          cashOutSpreadBps,
+          spotBySymbol,
+        }
+      );
+      setOpenPositions(list);
+    } catch {
+      // Keep last known positions silently on transient RPC issue
+    } finally {
+      setPositionsLoading(false);
+    }
+  }, [walletAddress, onChainTranches, cashOutSpreadBps, spotBySymbol]);
+
+  useEffect(() => {
+    if (!walletAddress || onChainTranches.length === 0) return;
+    let cancelled = false;
+    void fetchUserOpenPositions(walletAddress, onChainTranches, {
+      cashOutSpreadBps,
+      spotBySymbol,
+    })
+      .then((list) => {
+        if (!cancelled) setOpenPositions(list);
+      })
+      .catch(() => {
+        // Keep last known positions silently on transient RPC issue
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [walletAddress, onChainTranches, cashOutSpreadBps, spotBySymbol]);
+
+  const visibleOpenPositions = useMemo(
+    () => (walletAddress && onChainTranches.length > 0 ? openPositions : []),
+    [walletAddress, onChainTranches.length, openPositions]
+  );
+
+  const activeOpenPosition = useMemo(() => {
+    if (!matchedOnChainTranche) return null;
+    return (
+      visibleOpenPositions.find(
+        (p) =>
+          p.tranche.trancheId.toLowerCase() ===
+          matchedOnChainTranche.trancheId.toLowerCase()
+      ) ?? null
+    );
+  }, [visibleOpenPositions, matchedOnChainTranche]);
+
+  const handleCashOutPosition = (pos: UserOpenPosition) => {
+    const t = pos.tranche;
+    setActiveTrancheId(t.trancheId);
+    setSelectedSymbol(t.underlyingSymbol);
+    setSide(t.side);
+    setStrikeInput(String(t.strikeUsd));
+    setExpiryDays(Math.max(1, t.expiryDays));
+    setDrawerInitialTab("manage");
+    setDrawerOpen(true);
+  };
 
   const handleCopyText = async (key: string, value: string) => {
     try {
@@ -561,7 +647,10 @@ export function ClearingDeskApp({
               )}
               <button
                 type="button"
-                onClick={() => void refreshLiveTelemetry(true)}
+                onClick={() => {
+                  void refreshLiveTelemetry(true);
+                  void refreshOpenPositions();
+                }}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#FFFFFF] text-[#111318] border border-[#111318] hover:bg-[#B8F83B] font-semibold cursor-pointer"
               >
                 <RefreshCw
@@ -591,6 +680,173 @@ export function ClearingDeskApp({
                   <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
                   Retry Feed
                 </button>
+              </div>
+            )}
+
+            {/* Live On-Chain "MY OPEN POSITIONS" Bar (shown when connected wallet holds >= 1 slip position) */}
+            {walletAddress && visibleOpenPositions.length > 0 && (
+              <div className="mb-5 border-2 border-[#111318] bg-[#FFFFFF] shadow-[4px_4px_0px_#111318]">
+                <div className="px-4 py-2.5 border-b border-[#111318] bg-[#111318] text-[#FFFFFF] flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-[#B8F83B]" />
+                    <h2 className="font-pixel text-[14px] uppercase">
+                      MY OPEN POSITIONS
+                    </h2>
+                    <span className="font-mono text-[10px] px-2 py-0.5 bg-[#7C69FF] text-[#FFFFFF] font-semibold">
+                      {visibleOpenPositions.length} ACTIVE ON 4663
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 font-mono text-[11px]">
+                    <span className="text-[#FFFFFF]/80">
+                      Net Value:{" "}
+                      <strong className="text-[#B8F83B]">
+                        $
+                        {visibleOpenPositions
+                          .reduce((acc, p) => acc + p.liveNetCashOutUsdg, 0)
+                          .toFixed(2)}{" "}
+                        USDG
+                      </strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void refreshOpenPositions()}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 border border-[#FFFFFF]/35 hover:border-[#B8F83B] text-[#FFFFFF] text-[10px] uppercase cursor-pointer"
+                    >
+                      <RefreshCw
+                        className={`w-3 h-3 ${
+                          positionsLoading ? "animate-spin" : ""
+                        }`}
+                        strokeWidth={1.75}
+                      />
+                      Sync
+                    </button>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse font-mono text-[11.5px]">
+                    <thead>
+                      <tr className="border-b border-[#111318] bg-[#F2F3F5] text-[9.5px] uppercase tracking-[0.08em] text-[#525866]">
+                        <th className="py-2 pl-4 pr-2 font-semibold">
+                          Tranche
+                        </th>
+                        <th className="py-2 px-2 font-semibold">Status</th>
+                        <th className="py-2 px-2 font-semibold text-right">
+                          Slips Held
+                        </th>
+                        <th className="py-2 px-2 font-semibold text-right">
+                          Avg Entry → Mark
+                        </th>
+                        <th className="py-2 px-2 font-semibold text-right">
+                          Net Cash-Out
+                        </th>
+                        <th className="py-2 px-2 font-semibold text-right">
+                          Unrealized PnL
+                        </th>
+                        <th className="py-2 pl-2 pr-4 font-semibold text-right">
+                          Action
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#111318]">
+                      {visibleOpenPositions.map((pos) => {
+                        const isPos =
+                          pos.unrealizedPnlUsdg !== null &&
+                          pos.unrealizedPnlUsdg >= 0;
+                        return (
+                          <tr
+                            key={pos.tranche.trancheId}
+                            className="hover:bg-[#F5F3FF]/60 transition-colors"
+                          >
+                            <td className="py-2.5 pl-4 pr-2 whitespace-nowrap">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-semibold text-[#111318]">
+                                  {pos.tranche.symbol}
+                                </span>
+                                <span
+                                  className={`px-1.5 py-0.5 text-[9.5px] font-semibold uppercase ${
+                                    pos.tranche.side === "call"
+                                      ? "bg-[#0E9F6E] text-[#FFFFFF]"
+                                      : "bg-[#D93838] text-[#FFFFFF]"
+                                  }`}
+                                >
+                                  {pos.tranche.side}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-2 whitespace-nowrap">
+                              <span
+                                className={`inline-block px-1.5 py-0.5 text-[9.5px] font-semibold uppercase border border-[#111318] ${
+                                  pos.isItm
+                                    ? "bg-[#B8F83B] text-[#111318]"
+                                    : "bg-[#F2F3F5] text-[#525866]"
+                                }`}
+                              >
+                                {pos.isItm ? "ITM" : "OTM"}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-2 text-right font-semibold text-[#111318] whitespace-nowrap">
+                              {pos.slipBalanceFormatted.toLocaleString(
+                                "en-US",
+                                { maximumFractionDigits: 2 }
+                              )}
+                            </td>
+                            <td className="py-2.5 px-2 text-right whitespace-nowrap text-[#525866]">
+                              {pos.hasBuyCostBasis &&
+                              pos.avgEntryPriceUsd !== null ? (
+                                <span>
+                                  {formatSlipPrice(pos.avgEntryPriceUsd)}{" "}
+                                  <span className="text-[#111318]">→</span>{" "}
+                                  <strong className="text-[#111318]">
+                                    {formatSlipPrice(pos.liveMarkPriceUsd)}
+                                  </strong>
+                                </span>
+                              ) : (
+                                <span>
+                                  Mint / Transfer →{" "}
+                                  <strong className="text-[#111318]">
+                                    {formatSlipPrice(pos.liveMarkPriceUsd)}
+                                  </strong>
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-2 text-right font-semibold text-[#111318] whitespace-nowrap">
+                              ${pos.liveNetCashOutUsdg.toFixed(2)}
+                            </td>
+                            <td className="py-2.5 px-2 text-right whitespace-nowrap">
+                              {pos.unrealizedPnlUsdg !== null &&
+                              pos.unrealizedPnlPct !== null ? (
+                                <span
+                                  className={`font-bold ${
+                                    isPos ? "text-[#0E9F6E]" : "text-[#D93838]"
+                                  }`}
+                                >
+                                  {isPos ? "+" : "-"}$
+                                  {Math.abs(pos.unrealizedPnlUsdg).toFixed(2)} (
+                                  {isPos ? "+" : ""}
+                                  {pos.unrealizedPnlPct.toFixed(1)}%)
+                                </span>
+                              ) : (
+                                <span className="text-[10.5px] text-[#525866]">
+                                  Mint / Transfer
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => handleCashOutPosition(pos)}
+                                className="px-3 py-1 bg-[#B8F83B] hover:bg-[#111318] hover:text-[#B8F83B] border border-[#111318] text-[#111318] font-semibold uppercase text-[10.5px] cursor-pointer transition-colors"
+                              >
+                                {pos.tranche.settled ? "Exercise" : "Cash Out"}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 
@@ -876,7 +1132,10 @@ export function ClearingDeskApp({
                     <button
                       type="button"
                       disabled={!activeMarket || !liveQuote}
-                      onClick={() => setDrawerOpen(true)}
+                      onClick={() => {
+                        setDrawerInitialTab(undefined);
+                        setDrawerOpen(true);
+                      }}
                       className="w-full py-3 px-4 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-50 border border-[#111318] text-[#111318] font-mono font-semibold uppercase tracking-[0.08em] text-[12.5px] transition-colors cursor-pointer"
                     >
                       {matchedOnChainTranche
@@ -905,7 +1164,7 @@ export function ClearingDeskApp({
                 {/* How Slips Trade Callout */}
                 <div className="mt-4 border border-[#111318] bg-[#FFFFFF] p-4 space-y-1.5">
                   <div className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[#7C69FF] font-semibold">
-                    <span>HOW SLIPS TRADE · DIRECT VAULT VS. GMGN</span>
+                    <span>HOW SLIPS TRADE · DIRECT VAULT VS. UNISWAP</span>
                     <Link
                       href="/docs#tradability"
                       className="underline text-[#111318]"
@@ -935,7 +1194,7 @@ export function ClearingDeskApp({
                     <strong className="text-[#111318]">
                       single-sided slip asks
                     </strong>{" "}
-                    on Uniswap V3 (no USDG LP at risk) to surface on GMGN while{" "}
+                    on Uniswap V3 or external DEXs (no USDG LP at risk) while{" "}
                     <code className="font-mono text-[11px] text-[#111318]">
                       SlipsVault
                     </code>{" "}
@@ -1069,6 +1328,7 @@ export function ClearingDeskApp({
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       handleLoadTranche(tranche);
+                                      setDrawerInitialTab(undefined);
                                       setDrawerOpen(true);
                                     }}
                                     className={`px-2 py-0.5 border border-[#111318] text-[10.5px] font-semibold cursor-pointer ${
@@ -1207,6 +1467,16 @@ export function ClearingDeskApp({
             >
               GitHub
             </a>
+            {SLIPS_X_URL && (
+              <a
+                href={SLIPS_X_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2.5 py-1 border border-[#FFFFFF]/35 hover:border-[#B8F83B]"
+              >
+                X
+              </a>
+            )}
             <Link
               href="/stake"
               className="px-2.5 py-1 border border-[#FFFFFF]/35 hover:border-[#B8F83B]"
@@ -1265,7 +1535,12 @@ export function ClearingDeskApp({
         vaultSnapshot={vaultSnapshot}
         walletAddress={walletAddress}
         onConnectWallet={handleConnectWallet}
-        onTxConfirmed={() => void refreshLiveTelemetry(false)}
+        initialTab={drawerInitialTab}
+        openPosition={activeOpenPosition}
+        onTxConfirmed={() => {
+          void refreshLiveTelemetry(false);
+          void refreshOpenPositions();
+        }}
       />
     </div>
   );

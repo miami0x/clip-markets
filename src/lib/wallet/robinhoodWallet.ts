@@ -7,6 +7,7 @@ import {
   defineChain,
   formatUnits,
   http,
+  parseAbiItem,
   recoverTypedDataAddress,
   type TransactionReceipt,
 } from "viem";
@@ -28,6 +29,11 @@ export const ROBINHOOD_EXPLORER_PUBLIC = "https://robinhoodchain.blockscout.com"
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as const;
 export const SLIPS_WALLET_RDNS_STORAGE_KEY = "slips_wallet_rdns";
 const WALLET_REQUEST_TIMEOUT_MS = 25_000;
+export const SLIPS_VAULT_DEPLOY_BLOCK = BigInt(145459692);
+
+const SLIPS_PURCHASED_EVENT = parseAbiItem(
+  "event SlipsPurchased(bytes32 indexed trancheId, address indexed buyer, uint256 usdgIn, uint256 feeUsdg, uint256 slipsOut, uint256 reserveAdded, bool paidInEth)"
+);
 
 export const robinhoodClientChain = defineChain({
   id: ROBINHOOD_CHAIN_ID_DEC,
@@ -765,6 +771,13 @@ export interface UserProtocolState {
   usdgBalanceFormatted: number;
   usdgVaultAllowanceRaw: bigint;
   lpSharesRaw: bigint;
+  totalLpSharesRaw: bigint;
+  vaultBackingUsdgRaw: bigint;
+  availableLiquidityRaw: bigint;
+  vaultOwner: `0x${string}` | null;
+  vaultPaused: boolean;
+  vaultMaxSingleBuyUsdgRaw: bigint;
+  vaultMaxTrancheUtilizationBps: number;
   claimableCreatorFeesRaw: bigint;
   claimableCreatorFeesUsd: number;
   stakingTokenAddress: `0x${string}` | null;
@@ -834,6 +847,41 @@ export async function fetchUserProtocolState(
           abi: SLIPS_STAKING_ABI,
           functionName: "getFeeDiscountPct",
           args: [userAddress],
+        },
+        {
+          address: SLIPS_CONTRACTS.slipsVault,
+          abi: SLIPS_VAULT_ABI,
+          functionName: "totalLpShares",
+        },
+        {
+          address: SLIPS_CONTRACTS.slipsVault,
+          abi: SLIPS_VAULT_ABI,
+          functionName: "vaultBackingUsdg",
+        },
+        {
+          address: SLIPS_CONTRACTS.slipsVault,
+          abi: SLIPS_VAULT_ABI,
+          functionName: "availableLiquidity",
+        },
+        {
+          address: SLIPS_CONTRACTS.slipsVault,
+          abi: SLIPS_VAULT_ABI,
+          functionName: "owner",
+        },
+        {
+          address: SLIPS_CONTRACTS.slipsVault,
+          abi: SLIPS_VAULT_ABI,
+          functionName: "paused",
+        },
+        {
+          address: SLIPS_CONTRACTS.slipsVault,
+          abi: SLIPS_VAULT_ABI,
+          functionName: "maxSingleBuyUsdg",
+        },
+        {
+          address: SLIPS_CONTRACTS.slipsVault,
+          abi: SLIPS_VAULT_ABI,
+          functionName: "maxTrancheUtilizationBps",
         },
       ],
     }),
@@ -909,6 +957,18 @@ export async function fetchUserProtocolState(
   const feeDiscountPct =
     baseCalls[7]?.status === "success" ? Number(baseCalls[7].result) : 0;
 
+  const rawVaultOwner =
+    baseCalls[11]?.status === "success"
+      ? (baseCalls[11].result as `0x${string}`)
+      : ZERO_ADDRESS;
+  const vaultOwner =
+    rawVaultOwner.toLowerCase() === ZERO_ADDRESS ? null : rawVaultOwner;
+  const vaultPaused =
+    baseCalls[12]?.status === "success" ? Boolean(baseCalls[12].result) : false;
+  const vaultMaxSingleBuyUsdgRaw = getBig(13);
+  const vaultMaxTrancheUtilizationBps =
+    baseCalls[14]?.status === "success" ? Number(baseCalls[14].result) : 0;
+
   return {
     ethBalanceWei,
     ethBalanceFormatted: Number(formatUnits(ethBalanceWei, 18)),
@@ -916,6 +976,13 @@ export async function fetchUserProtocolState(
     usdgBalanceFormatted: Number(formatUnits(usdgBalanceRaw, 6)),
     usdgVaultAllowanceRaw: getBig(1),
     lpSharesRaw: getBig(2),
+    totalLpSharesRaw: getBig(8),
+    vaultBackingUsdgRaw: getBig(9),
+    availableLiquidityRaw: getBig(10),
+    vaultOwner,
+    vaultPaused,
+    vaultMaxSingleBuyUsdgRaw,
+    vaultMaxTrancheUtilizationBps,
     claimableCreatorFeesRaw,
     claimableCreatorFeesUsd: Number(formatUnits(claimableCreatorFeesRaw, 6)),
     stakingTokenAddress,
@@ -929,6 +996,218 @@ export async function fetchUserProtocolState(
     feeDiscountPct,
     slipBalances,
   };
+}
+
+export interface UserOpenPosition {
+  tranche: OnChainTranche;
+  slipBalanceRaw: bigint;
+  slipBalanceFormatted: number;
+  hasBuyCostBasis: boolean;
+  entrySourceLabel: "Vault Buy" | "Mint / Transfer";
+  avgEntryPriceUsd: number | null;
+  costBasisUsdg: number | null;
+  liveMarkPriceUsd: number;
+  liveGrossValueUsdg: number;
+  liveNetCashOutUsdg: number;
+  unrealizedPnlUsdg: number | null;
+  unrealizedPnlPct: number | null;
+  spotUsd: number;
+  isItm: boolean;
+  buyLogCount: number;
+}
+
+interface SlipsPurchasedLogSummary {
+  totalUsdgInRaw: bigint;
+  totalSlipsOutRaw: bigint;
+  count: number;
+}
+
+async function fetchSlipsPurchasedLogsForBuyer(
+  buyer: `0x${string}`,
+  fromBlock: bigint = SLIPS_VAULT_DEPLOY_BLOCK
+): Promise<Map<string, SlipsPurchasedLogSummary>> {
+  const byTranche = new Map<string, SlipsPurchasedLogSummary>();
+
+  let latestBlock: bigint;
+  try {
+    latestBlock = await readClient.getBlockNumber();
+  } catch {
+    return byTranche;
+  }
+
+  if (latestBlock < fromBlock) {
+    return byTranche;
+  }
+
+  const accumulate = (
+    logs: ReadonlyArray<{
+      args: {
+        trancheId?: `0x${string}`;
+        usdgIn?: bigint;
+        slipsOut?: bigint;
+      };
+    }>
+  ) => {
+    for (const log of logs) {
+      const tid = log.args.trancheId?.toLowerCase();
+      const usdgIn = log.args.usdgIn ?? BigInt(0);
+      const slipsOut = log.args.slipsOut ?? BigInt(0);
+      if (!tid || slipsOut === BigInt(0)) continue;
+      const existing = byTranche.get(tid) ?? {
+        totalUsdgInRaw: BigInt(0),
+        totalSlipsOutRaw: BigInt(0),
+        count: 0,
+      };
+      existing.totalUsdgInRaw += usdgIn;
+      existing.totalSlipsOutRaw += slipsOut;
+      existing.count += 1;
+      byTranche.set(tid, existing);
+    }
+  };
+
+  const span = latestBlock - fromBlock;
+  if (span <= BigInt(250_000)) {
+    try {
+      const logs = await readClient.getLogs({
+        address: SLIPS_CONTRACTS.slipsVault,
+        event: SLIPS_PURCHASED_EVENT,
+        args: { buyer },
+        fromBlock,
+        toBlock: latestBlock,
+      });
+      accumulate(logs);
+      return byTranche;
+    } catch {
+      // Fall through to chunked query if RPC enforces a stricter block span
+    }
+  }
+
+  let chunkSize = BigInt(50_000);
+  let cursor = fromBlock;
+  while (cursor <= latestBlock) {
+    const end =
+      cursor + chunkSize - BigInt(1) > latestBlock
+        ? latestBlock
+        : cursor + chunkSize - BigInt(1);
+    try {
+      const logs = await readClient.getLogs({
+        address: SLIPS_CONTRACTS.slipsVault,
+        event: SLIPS_PURCHASED_EVENT,
+        args: { buyer },
+        fromBlock: cursor,
+        toBlock: end,
+      });
+      accumulate(logs);
+      cursor = end + BigInt(1);
+    } catch {
+      if (chunkSize > BigInt(10_000)) {
+        chunkSize = chunkSize / BigInt(2);
+      } else {
+        // Skip failing chunk gracefully rather than breaking the positions UI
+        cursor = end + BigInt(1);
+      }
+    }
+  }
+
+  return byTranche;
+}
+
+export async function fetchUserOpenPositions(
+  userAddress: `0x${string}`,
+  tranches: OnChainTranche[],
+  opts: {
+    cashOutSpreadBps?: number;
+    spotBySymbol?: Record<string, number>;
+  } = {}
+): Promise<UserOpenPosition[]> {
+  if (tranches.length === 0) return [];
+
+  const balanceCalls = await readClient.multicall({
+    allowFailure: true,
+    contracts: tranches.map((t) => ({
+      address: t.slipToken,
+      abi: OPTION_SLIP_ERC20_ABI,
+      functionName: "balanceOf" as const,
+      args: [userAddress] as const,
+    })),
+  });
+
+  const held: Array<{ tranche: OnChainTranche; raw: bigint }> = [];
+  for (let i = 0; i < tranches.length; i++) {
+    const res = balanceCalls[i];
+    const raw =
+      res && res.status === "success" ? (res.result as bigint) : BigInt(0);
+    if (raw > BigInt(0)) {
+      held.push({ tranche: tranches[i], raw });
+    }
+  }
+
+  if (held.length === 0) return [];
+
+  const buyLogsByTranche = await fetchSlipsPurchasedLogsForBuyer(userAddress);
+  const spreadBps = opts.cashOutSpreadBps ?? 400;
+  const spreadFactor = Math.max(0, 1 - spreadBps / 10_000);
+
+  const positions: UserOpenPosition[] = held.map(({ tranche, raw }) => {
+    const slipBalanceFormatted = Number(formatUnits(raw, 18));
+    const liveMarkPriceUsd = tranche.markPricePerSlipUsd;
+    const spotUsd =
+      opts.spotBySymbol?.[tranche.underlyingSymbol] ??
+      tranche.spotUsd ??
+      tranche.onChainSpotUsd;
+    const isItm =
+      tranche.side === "call"
+        ? spotUsd > tranche.strikeUsd
+        : spotUsd < tranche.strikeUsd;
+
+    const liveGrossValueUsdg = slipBalanceFormatted * liveMarkPriceUsd;
+    const liveNetCashOutUsdg = tranche.settled
+      ? slipBalanceFormatted * (tranche.payoutPerShareUsd / 1_000)
+      : liveGrossValueUsdg * spreadFactor;
+
+    const logSummary = buyLogsByTranche.get(tranche.trancheId.toLowerCase());
+    let avgEntryPriceUsd: number | null = null;
+    let costBasisUsdg: number | null = null;
+    let unrealizedPnlUsdg: number | null = null;
+    let unrealizedPnlPct: number | null = null;
+    let hasBuyCostBasis = false;
+
+    if (logSummary && logSummary.totalSlipsOutRaw > BigInt(0)) {
+      const totalUsdgIn = Number(formatUnits(logSummary.totalUsdgInRaw, 6));
+      const totalSlipsOut = Number(
+        formatUnits(logSummary.totalSlipsOutRaw, 18)
+      );
+      if (totalSlipsOut > 0 && Number.isFinite(totalUsdgIn)) {
+        avgEntryPriceUsd = totalUsdgIn / totalSlipsOut;
+        costBasisUsdg = avgEntryPriceUsd * slipBalanceFormatted;
+        unrealizedPnlUsdg = liveNetCashOutUsdg - costBasisUsdg;
+        unrealizedPnlPct =
+          costBasisUsdg > 0 ? (unrealizedPnlUsdg / costBasisUsdg) * 100 : 0;
+        hasBuyCostBasis = true;
+      }
+    }
+
+    return {
+      tranche,
+      slipBalanceRaw: raw,
+      slipBalanceFormatted,
+      hasBuyCostBasis,
+      entrySourceLabel: hasBuyCostBasis ? "Vault Buy" : "Mint / Transfer",
+      avgEntryPriceUsd,
+      costBasisUsdg,
+      liveMarkPriceUsd,
+      liveGrossValueUsdg,
+      liveNetCashOutUsdg,
+      unrealizedPnlUsdg,
+      unrealizedPnlPct,
+      spotUsd,
+      isItm,
+      buyLogCount: logSummary?.count ?? 0,
+    };
+  });
+
+  positions.sort((a, b) => b.liveNetCashOutUsdg - a.liveNetCashOutUsdg);
+  return positions;
 }
 
 export async function fetchMaxBuyableUsdg(
@@ -1266,6 +1545,124 @@ export async function approveAndDepositVaultLiquidity(
   });
   const receipt = await readClient.waitForTransactionReceipt({ hash: txHash });
   return { txHash, receipt, approvalTxHash };
+}
+
+export async function withdrawVaultLiquidity(
+  shares: bigint
+): Promise<TxResult> {
+  const { walletClient, account } = await getReadyWalletClient();
+  const txHash = await walletClient.writeContract({
+    address: SLIPS_CONTRACTS.slipsVault,
+    abi: SLIPS_VAULT_ABI,
+    functionName: "withdrawLiquidity",
+    args: [shares],
+    account,
+  });
+  const receipt = await readClient.waitForTransactionReceipt({ hash: txHash });
+  return { txHash, receipt };
+}
+
+export async function pauseVault(): Promise<TxResult> {
+  const { walletClient, account } = await getReadyWalletClient();
+  const txHash = await walletClient.writeContract({
+    address: SLIPS_CONTRACTS.slipsVault,
+    abi: SLIPS_VAULT_ABI,
+    functionName: "pause",
+    account,
+  });
+  const receipt = await readClient.waitForTransactionReceipt({ hash: txHash });
+  return { txHash, receipt };
+}
+
+export async function unpauseVault(): Promise<TxResult> {
+  const { walletClient, account } = await getReadyWalletClient();
+  const txHash = await walletClient.writeContract({
+    address: SLIPS_CONTRACTS.slipsVault,
+    abi: SLIPS_VAULT_ABI,
+    functionName: "unpause",
+    account,
+  });
+  const receipt = await readClient.waitForTransactionReceipt({ hash: txHash });
+  return { txHash, receipt };
+}
+
+export async function setVaultMaxSingleBuyUsdg(
+  maxSingleBuyUsdg6: bigint
+): Promise<TxResult> {
+  const { walletClient, account } = await getReadyWalletClient();
+  const txHash = await walletClient.writeContract({
+    address: SLIPS_CONTRACTS.slipsVault,
+    abi: SLIPS_VAULT_ABI,
+    functionName: "setMaxSingleBuyUsdg",
+    args: [maxSingleBuyUsdg6],
+    account,
+  });
+  const receipt = await readClient.waitForTransactionReceipt({ hash: txHash });
+  return { txHash, receipt };
+}
+
+export async function setVaultMaxTrancheUtilizationBps(
+  bps: number
+): Promise<TxResult> {
+  const { walletClient, account } = await getReadyWalletClient();
+  const txHash = await walletClient.writeContract({
+    address: SLIPS_CONTRACTS.slipsVault,
+    abi: SLIPS_VAULT_ABI,
+    functionName: "setMaxTrancheUtilizationBps",
+    args: [bps],
+    account,
+  });
+  const receipt = await readClient.waitForTransactionReceipt({ hash: txHash });
+  return { txHash, receipt };
+}
+
+export const DEFAULT_VAULT_MAX_SINGLE_BUY_USDG = BigInt(50_000_000); // $50 USDG (6 decimals)
+export const DEFAULT_VAULT_MAX_TRANCHE_UTILIZATION_BPS = 3500; // 35%
+
+export async function restoreVaultNormalLimits(): Promise<TxResult> {
+  const [isPaused, currentMaxBuy, currentUtilBps] = await Promise.all([
+    readClient.readContract({
+      address: SLIPS_CONTRACTS.slipsVault,
+      abi: SLIPS_VAULT_ABI,
+      functionName: "paused",
+    }),
+    readClient.readContract({
+      address: SLIPS_CONTRACTS.slipsVault,
+      abi: SLIPS_VAULT_ABI,
+      functionName: "maxSingleBuyUsdg",
+    }),
+    readClient.readContract({
+      address: SLIPS_CONTRACTS.slipsVault,
+      abi: SLIPS_VAULT_ABI,
+      functionName: "maxTrancheUtilizationBps",
+    }),
+  ]);
+
+  let lastResult: TxResult | null = null;
+
+  if (currentMaxBuy !== DEFAULT_VAULT_MAX_SINGLE_BUY_USDG) {
+    lastResult = await setVaultMaxSingleBuyUsdg(
+      DEFAULT_VAULT_MAX_SINGLE_BUY_USDG
+    );
+  }
+
+  if (Number(currentUtilBps) !== DEFAULT_VAULT_MAX_TRANCHE_UTILIZATION_BPS) {
+    lastResult = await setVaultMaxTrancheUtilizationBps(
+      DEFAULT_VAULT_MAX_TRANCHE_UTILIZATION_BPS
+    );
+  }
+
+  if (isPaused) {
+    lastResult = await unpauseVault();
+  }
+
+  if (!lastResult) {
+    throw new Error(
+      "SlipsVault is already active with normal limits ($50 max buy · 35% cap)."
+    );
+  }
+
+  return lastResult;
 }
 
 export async function stakeSlipsToken(amount18: bigint): Promise<TxResult> {

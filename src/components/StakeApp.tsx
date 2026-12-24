@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { parseUnits } from "viem";
+import { formatUnits, parseUnits } from "viem";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowUpRight,
   Check,
@@ -20,18 +21,23 @@ import {
   claimCreatorFees,
   claimStakingYield,
   connectRobinhoodWallet,
+  DEFAULT_VAULT_MAX_SINGLE_BUY_USDG,
+  DEFAULT_VAULT_MAX_TRANCHE_UTILIZATION_BPS,
   disconnectRobinhoodWallet,
   fetchUserProtocolState,
   formatWalletError,
   getEthereumProvider,
+  pauseVault,
   restoreConnectedWallet,
+  restoreVaultNormalLimits,
   ROBINHOOD_EXPLORER_PUBLIC,
   stakeSlipsToken,
   truncateAddress,
   unstakeSlipsToken,
+  withdrawVaultLiquidity,
   type UserProtocolState,
 } from "@/lib/wallet/robinhoodWallet";
-import { SLIPS_GITHUB_URL } from "@/lib/siteConfig";
+import { SLIPS_GITHUB_URL, SLIPS_X_URL } from "@/lib/siteConfig";
 import { Odometer } from "@/components/motion/Odometer";
 import { TopbarSocialCluster } from "@/components/TopbarSocialCluster";
 import { WalletConnectControl } from "@/components/WalletConnectControl";
@@ -82,7 +88,10 @@ export function StakeApp({
 
   const [stakeTab, setStakeTab] = useState<"stake" | "unstake">("stake");
   const [amountInput, setAmountInput] = useState<string>("1000000");
+  const [lpTab, setLpTab] = useState<"deposit" | "withdraw">("deposit");
   const [lpInput, setLpInput] = useState<string>("100");
+  const [withdrawSharesInput, setWithdrawSharesInput] = useState<string>("");
+  const [confirmFreeze, setConfirmFreeze] = useState(false);
 
   const [txPending, setTxPending] = useState(false);
   const [txStatus, setTxStatus] = useState<string | null>(null);
@@ -243,7 +252,7 @@ export function StakeApp({
     label: string,
     stepMsg: string,
     fn: () => Promise<{ txHash: `0x${string}` }>
-  ) => {
+  ): Promise<boolean> => {
     setTxPending(true);
     setTxStatus(stepMsg);
     setTxError(null);
@@ -253,13 +262,15 @@ export function StakeApp({
       if (!acct) {
         setTxPending(false);
         setTxStatus(null);
-        return;
+        return false;
       }
       const res = await fn();
       setTxSuccess({ label, txHash: res.txHash });
       await refreshAll(false);
+      return true;
     } catch (err) {
       setTxError(formatWalletError(err));
+      return false;
     } finally {
       setTxPending(false);
       setTxStatus(null);
@@ -315,6 +326,141 @@ export function StakeApp({
       `Deposited $${num.toFixed(2)} USDG LP liquidity into SlipsVault`,
       "Approving USDG & minting LP vault shares…",
       () => approveAndDepositVaultLiquidity(usdg6)
+    );
+  };
+
+  // Exact BigInt LP withdrawal calculations (6-decimal LP shares & USDG)
+  const userLpSharesRaw = userState?.lpSharesRaw ?? BigInt(0);
+  const totalLpSharesRaw = userState?.totalLpSharesRaw ?? BigInt(0);
+  const vaultBackingRaw = userState?.vaultBackingUsdgRaw ?? BigInt(0);
+  const availableFreeLpRaw = userState?.availableLiquidityRaw ?? BigInt(0);
+
+  const userLpPositionUsdgRaw =
+    totalLpSharesRaw > BigInt(0)
+      ? (userLpSharesRaw * vaultBackingRaw) / totalLpSharesRaw
+      : BigInt(0);
+
+  const maxWithdrawableSharesRaw = (() => {
+    if (userLpSharesRaw === BigInt(0) || totalLpSharesRaw === BigInt(0)) {
+      return BigInt(0);
+    }
+    if (userLpPositionUsdgRaw <= availableFreeLpRaw) {
+      return userLpSharesRaw;
+    }
+    if (vaultBackingRaw === BigInt(0)) return BigInt(0);
+    const byAvail = (availableFreeLpRaw * totalLpSharesRaw) / vaultBackingRaw;
+    return byAvail < userLpSharesRaw ? byAvail : userLpSharesRaw;
+  })();
+
+  const maxWithdrawableUsdgRaw =
+    totalLpSharesRaw > BigInt(0)
+      ? (maxWithdrawableSharesRaw * vaultBackingRaw) / totalLpSharesRaw
+      : BigInt(0);
+
+  const userReservedLockedUsdgRaw =
+    userLpPositionUsdgRaw > maxWithdrawableUsdgRaw
+      ? userLpPositionUsdgRaw - maxWithdrawableUsdgRaw
+      : BigInt(0);
+
+  const parsedWithdrawSharesRaw = (() => {
+    const cleaned = withdrawSharesInput.trim();
+    if (!cleaned) return BigInt(0);
+    const num = Number(cleaned);
+    if (!Number.isFinite(num) || num <= 0) return BigInt(0);
+    try {
+      return parseUnits(cleaned, 6);
+    } catch {
+      return parseUnits(num.toFixed(6), 6);
+    }
+  })();
+
+  const estWithdrawUsdgRaw =
+    totalLpSharesRaw > BigInt(0) && parsedWithdrawSharesRaw > BigInt(0)
+      ? (parsedWithdrawSharesRaw * vaultBackingRaw) / totalLpSharesRaw
+      : BigInt(0);
+
+  const withdrawExceedsMax =
+    parsedWithdrawSharesRaw > maxWithdrawableSharesRaw;
+
+  const handleWithdrawSnap = (pct: number) => {
+    if (maxWithdrawableSharesRaw === BigInt(0)) return;
+    const raw =
+      pct === 100
+        ? maxWithdrawableSharesRaw
+        : (maxWithdrawableSharesRaw * BigInt(pct)) / BigInt(100);
+    setWithdrawSharesInput(formatUnits(raw, 6));
+    setTxError(null);
+  };
+
+  const handleWithdrawLp = () => {
+    if (parsedWithdrawSharesRaw === BigInt(0)) {
+      setTxError("Enter a positive LP share amount to withdraw.");
+      return;
+    }
+    if (parsedWithdrawSharesRaw > userLpSharesRaw) {
+      setTxError("Withdrawal exceeds your LP share balance.");
+      return;
+    }
+    if (parsedWithdrawSharesRaw > maxWithdrawableSharesRaw) {
+      setTxError(
+        `Amount exceeds currently free LP ($${Number(
+          formatUnits(maxWithdrawableUsdgRaw, 6)
+        ).toFixed(2)} withdrawable now). Click MAX to withdraw the safe maximum.`
+      );
+      return;
+    }
+    const estUsd = Number(formatUnits(estWithdrawUsdgRaw, 6));
+    const sharesToBurn = parsedWithdrawSharesRaw;
+    void runTx(
+      `Withdrew ≈ $${estUsd.toFixed(2)} USDG (${Number(
+        formatUnits(sharesToBurn, 6)
+      ).toFixed(4)} LP shares)`,
+      "Burning LP shares & withdrawing USDG from SlipsVault…",
+      () => withdrawVaultLiquidity(sharesToBurn)
+    ).then((ok) => {
+      if (ok) setWithdrawSharesInput("");
+    });
+  };
+
+  // Owner-only emergency guardrail state (strictly gated on SlipsVault.owner())
+  const isVaultOwner = Boolean(
+    walletAddress &&
+      userState?.vaultOwner &&
+      walletAddress.toLowerCase() === userState.vaultOwner.toLowerCase()
+  );
+  const vaultPaused = userState?.vaultPaused ?? false;
+  const liveMaxSingleBuyUsd =
+    userState && userState.vaultMaxSingleBuyUsdgRaw > BigInt(0)
+      ? Number(formatUnits(userState.vaultMaxSingleBuyUsdgRaw, 6))
+      : maxSingleBuyUsd;
+  const liveMaxUtilBps =
+    userState && userState.vaultMaxTrancheUtilizationBps > 0
+      ? userState.vaultMaxTrancheUtilizationBps
+      : snapshot?.maxTrancheUtilizationBps ?? 3500;
+  const liveMaxUtilPct = Math.round(liveMaxUtilBps / 100);
+  const needsOwnerRestore =
+    vaultPaused ||
+    (userState !== null &&
+      (userState.vaultMaxSingleBuyUsdgRaw !==
+        DEFAULT_VAULT_MAX_SINGLE_BUY_USDG ||
+        userState.vaultMaxTrancheUtilizationBps !==
+          DEFAULT_VAULT_MAX_TRANCHE_UTILIZATION_BPS));
+
+  const handleEmergencyFreeze = () => {
+    setConfirmFreeze(false);
+    void runTx(
+      "Emergency Freeze active — SlipsVault.pause() confirmed on 4663",
+      "Calling SlipsVault.pause() to halt new vault buys immediately…",
+      () => pauseVault()
+    );
+  };
+
+  const handleRestoreNormalLimits = () => {
+    setConfirmFreeze(false);
+    void runTx(
+      "Restored SlipsVault normal limits (Active · $50 max buy · 35% cap)",
+      "Restoring SlipsVault normal limits & unpausing on 4663…",
+      () => restoreVaultNormalLimits()
     );
   };
 
@@ -711,6 +857,32 @@ export function StakeApp({
                   </div>
 
                   <div className="p-4 space-y-4">
+                    {/* Pre-launch Status Banner (when staking token not yet bound on-chain) */}
+                    {!tokenBound && (
+                      <div className="border border-[#7C69FF] bg-[#F5F3FF] px-3 py-2.5 space-y-1 font-mono text-[10.5px]">
+                        <div className="font-semibold text-[#7C69FF] uppercase tracking-[0.05em]">
+                          TOKEN CONTRACT PENDING · 75% REAL USDG FEES ACCRUING
+                          ON-CHAIN
+                        </div>
+                        <div className="text-[#525866]">
+                          Accrued Pool:{" "}
+                          <strong className="text-[#111318]">
+                            {formatUsdg(snapshot?.undistributedRewardsUsdg ?? 0)}{" "}
+                            USDG
+                          </strong>{" "}
+                          parked in{" "}
+                          <code className="text-[#111318] font-semibold">
+                            SlipsStaking
+                          </code>{" "}
+                          — activates automatically via{" "}
+                          <code className="text-[#111318] font-semibold">
+                            bindStakingToken
+                          </code>
+                          .
+                        </div>
+                      </div>
+                    )}
+
                     {/* User Staking Position Readout */}
                     <div className="grid grid-cols-2 border border-[#111318] divide-x divide-[#111318] bg-[#F2F3F5] font-mono">
                       <div className="p-3">
@@ -726,115 +898,135 @@ export function StakeApp({
                       </div>
                       <div className="p-3">
                         <div className="text-[9.5px] uppercase text-[#525866]">
-                          Claimable USDG
+                          {tokenBound ? "Claimable USDG" : "Accrued USDG Pool"}
                         </div>
                         <div className="text-[16px] font-semibold text-[#0E9F6E] mt-0.5">
-                          {formatUsdg(userState?.earnedUsdgFormatted ?? 0)}
+                          {tokenBound
+                            ? formatUsdg(userState?.earnedUsdgFormatted ?? 0)
+                            : formatUsdg(
+                                snapshot?.undistributedRewardsUsdg ?? 0
+                              )}
                         </div>
                       </div>
                     </div>
 
-                    {!tokenBound ? (
-                      <div className="border border-[#7C69FF] bg-[#F5F3FF] p-3.5 space-y-2 font-mono text-[11.5px]">
-                        <div className="font-semibold text-[#7C69FF] uppercase">
-                          Day-1 Real USDG Fee Accumulation Active
-                        </div>
-                        <p className="text-[#525866] leading-relaxed">
-                          <code className="text-[#111318] font-semibold">
-                            SlipsStaking
-                          </code>{" "}
-                          is live on Robinhood Chain (4663) and currently parking
-                          75% of all real USDG fees (
-                          <strong className="text-[#111318]">
-                            {formatUsdg(snapshot?.undistributedRewardsUsdg ?? 0)}
-                          </strong>{" "}
-                          accrued so far) into{" "}
-                          <code className="text-[#111318] font-semibold">
-                            undistributedRewards
-                          </code>
-                          . Once the governance token is bound via one-time{" "}
-                          <code className="text-[#111318] font-semibold">
-                            bindStakingToken
-                          </code>
-                          , parked USDG streams automatically over 7 days to
-                          stakers.
-                        </p>
+                    {/* Stake / Unstake Toggle (always visible) */}
+                    <div className="grid grid-cols-2 border border-[#111318] font-mono text-[11px] font-semibold uppercase">
+                      <button
+                        type="button"
+                        onClick={() => setStakeTab("stake")}
+                        className={`py-2 cursor-pointer transition-colors ${
+                          stakeTab === "stake"
+                            ? "bg-[#111318] text-[#B8F83B]"
+                            : "bg-[#F2F3F5] text-[#525866] hover:text-[#111318]"
+                        }`}
+                      >
+                        Stake
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setStakeTab("unstake")}
+                        className={`py-2 border-l border-[#111318] cursor-pointer transition-colors ${
+                          stakeTab === "unstake"
+                            ? "bg-[#111318] text-[#B8F83B]"
+                            : "bg-[#F2F3F5] text-[#525866] hover:text-[#111318]"
+                        }`}
+                      >
+                        Unstake (0 Lock)
+                      </button>
+                    </div>
+
+                    {/* Quick-Snap Tier Chips: 1M / 5M / 10M / MAX */}
+                    <div className="grid grid-cols-4 gap-1.5 font-mono text-[10.5px] font-semibold">
+                      {[
+                        { label: "1M", value: "1000000" },
+                        { label: "5M", value: "5000000" },
+                        { label: "10M", value: "10000000" },
+                        { label: "MAX", value: "MAX" },
+                      ].map((chip) => {
+                        const isSelected =
+                          chip.value !== "MAX" && amountInput === chip.value;
+                        return (
+                          <button
+                            key={chip.label}
+                            type="button"
+                            onClick={() => {
+                              if (chip.value === "MAX") {
+                                const maxVal =
+                                  stakeTab === "stake"
+                                    ? userState?.stakingTokenBalanceFormatted ??
+                                      0
+                                    : userState?.stakedBalanceFormatted ?? 0;
+                                if (maxVal > 0) {
+                                  setAmountInput(String(maxVal));
+                                } else {
+                                  setAmountInput("10000000");
+                                }
+                              } else {
+                                setAmountInput(chip.value);
+                              }
+                            }}
+                            className={`py-1 border border-[#111318] cursor-pointer transition-colors ${
+                              isSelected
+                                ? "bg-[#111318] text-[#B8F83B]"
+                                : "bg-[#F2F3F5] hover:bg-[#B8F83B] text-[#111318]"
+                            }`}
+                          >
+                            {chip.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between font-mono text-[10.5px] text-[#525866] mb-1">
+                        <span>Token Amount</span>
+                        <span>
+                          Wallet:{" "}
+                          {(
+                            userState?.stakingTokenBalanceFormatted ?? 0
+                          ).toLocaleString("en-US", {
+                            maximumFractionDigits: 2,
+                          })}
+                        </span>
                       </div>
-                    ) : (
-                      <>
-                        <div className="grid grid-cols-2 border border-[#111318] font-mono text-[11px] font-semibold uppercase">
-                          <button
-                            type="button"
-                            onClick={() => setStakeTab("stake")}
-                            className={`py-2 cursor-pointer ${
-                              stakeTab === "stake"
-                                ? "bg-[#111318] text-[#B8F83B]"
-                                : "bg-[#F2F3F5] text-[#525866]"
-                            }`}
-                          >
-                            Stake
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setStakeTab("unstake")}
-                            className={`py-2 border-l border-[#111318] cursor-pointer ${
-                              stakeTab === "unstake"
-                                ? "bg-[#111318] text-[#B8F83B]"
-                                : "bg-[#F2F3F5] text-[#525866]"
-                            }`}
-                          >
-                            Unstake (0 Lock)
-                          </button>
-                        </div>
+                      <input
+                        type="number"
+                        min="1"
+                        step="100"
+                        value={amountInput}
+                        onChange={(e) => setAmountInput(e.target.value)}
+                        className="w-full h-10 px-3 border border-[#111318] bg-[#F2F3F5] focus:bg-[#FFFFFF] font-mono text-[14px] font-semibold text-[#111318] focus:outline-none"
+                      />
+                    </div>
 
-                        <div>
-                          <div className="flex justify-between font-mono text-[10.5px] text-[#525866] mb-1">
-                            <span>Amount</span>
-                            <span>
-                              Wallet:{" "}
-                              {(
-                                userState?.stakingTokenBalanceFormatted ?? 0
-                              ).toLocaleString("en-US", {
-                                maximumFractionDigits: 2,
-                              })}
-                            </span>
-                          </div>
-                          <input
-                            type="number"
-                            min="1"
-                            step="100"
-                            value={amountInput}
-                            onChange={(e) => setAmountInput(e.target.value)}
-                            className="w-full h-10 px-3 border border-[#111318] bg-[#F2F3F5] focus:bg-[#FFFFFF] font-mono text-[14px] font-semibold text-[#111318] focus:outline-none"
-                          />
-                        </div>
+                    <button
+                      type="button"
+                      disabled={!tokenBound || txPending}
+                      onClick={handleStakeOrUnstake}
+                      className="w-full py-3 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-55 disabled:cursor-not-allowed border border-[#111318] font-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[#111318] cursor-pointer"
+                    >
+                      {!tokenBound
+                        ? "Staking Unlocks at Token Launch"
+                        : stakeTab === "stake"
+                          ? "Approve & Stake"
+                          : "Unstake Immediately"}
+                    </button>
 
-                        <button
-                          type="button"
-                          disabled={txPending}
-                          onClick={handleStakeOrUnstake}
-                          className="w-full py-3 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-50 border border-[#111318] font-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[#111318] cursor-pointer"
-                        >
-                          {stakeTab === "stake"
-                            ? "Approve & Stake"
-                            : "Unstake Immediately"}
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={
-                            txPending ||
-                            (userState?.earnedUsdgRaw ?? BigInt(0)) ===
-                              BigInt(0)
-                          }
-                          onClick={handleClaimYield}
-                          className="w-full py-2.5 bg-[#111318] hover:bg-[#7C69FF] disabled:opacity-40 text-[#FFFFFF] font-mono text-[11.5px] font-semibold uppercase tracking-[0.08em] cursor-pointer transition-colors"
-                        >
-                          Claim {formatUsdg(userState?.earnedUsdgFormatted ?? 0)}{" "}
-                          USDG Yield
-                        </button>
-                      </>
-                    )}
+                    <button
+                      type="button"
+                      disabled={
+                        !tokenBound ||
+                        txPending ||
+                        (userState?.earnedUsdgRaw ?? BigInt(0)) === BigInt(0)
+                      }
+                      onClick={handleClaimYield}
+                      className="w-full py-2.5 bg-[#111318] hover:bg-[#7C69FF] disabled:opacity-45 disabled:cursor-not-allowed text-[#FFFFFF] font-mono text-[11.5px] font-semibold uppercase tracking-[0.08em] cursor-pointer transition-colors"
+                    >
+                      {!tokenBound
+                        ? "Claim USDG"
+                        : `Claim ${formatUsdg(userState?.earnedUsdgFormatted ?? 0)} USDG Yield`}
+                    </button>
                   </div>
                 </div>
 
@@ -916,56 +1108,351 @@ export function StakeApp({
                     </div>
                   </div>
 
-                  {/* Quick-Snap USDG Deposit Presets */}
-                  <div className="grid grid-cols-4 gap-1.5 font-mono text-[10.5px] font-semibold">
-                    {["50", "100", "500", "1000"].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setLpInput(preset)}
-                        className={`py-1 border border-[#111318] cursor-pointer ${
-                          lpInput === preset
-                            ? "bg-[#111318] text-[#B8F83B]"
-                            : "bg-[#F2F3F5] hover:bg-[#B8F83B] text-[#111318]"
-                        }`}
-                      >
-                        ${Number(preset).toLocaleString("en-US")}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="flex gap-2">
-                    <input
-                      type="number"
-                      step="10"
-                      min="1"
-                      value={lpInput}
-                      onChange={(e) => setLpInput(e.target.value)}
-                      className="flex-1 h-10 px-3 border border-[#111318] bg-[#F2F3F5] focus:bg-[#FFFFFF] font-mono text-[13.5px] font-semibold text-[#111318] focus:outline-none"
-                    />
+                  {/* 2-Tab Deposit / Withdraw Toggle */}
+                  <div className="grid grid-cols-2 border border-[#111318] font-mono text-[11px] font-semibold uppercase">
                     <button
                       type="button"
-                      disabled={txPending}
-                      onClick={handleDepositLp}
-                      className="px-4 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-50 border border-[#111318] font-mono text-[11.5px] font-semibold uppercase text-[#111318] cursor-pointer"
+                      onClick={() => {
+                        setLpTab("deposit");
+                        setTxError(null);
+                      }}
+                      className={`py-2 cursor-pointer transition-colors ${
+                        lpTab === "deposit"
+                          ? "bg-[#111318] text-[#B8F83B]"
+                          : "bg-[#F2F3F5] text-[#525866] hover:text-[#111318]"
+                      }`}
                     >
                       Deposit USDG
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLpTab("withdraw");
+                        setTxError(null);
+                      }}
+                      className={`py-2 border-l border-[#111318] cursor-pointer transition-colors ${
+                        lpTab === "withdraw"
+                          ? "bg-[#111318] text-[#B8F83B]"
+                          : "bg-[#F2F3F5] text-[#525866] hover:text-[#111318]"
+                      }`}
+                    >
+                      Withdraw LP
+                    </button>
                   </div>
-                  {walletAddress && userState && (
-                    <div className="font-mono text-[10.5px] text-[#525866] flex justify-between">
-                      <span>
-                        Wallet USDG: ${userState.usdgBalanceFormatted.toFixed(2)}
-                      </span>
-                      <span>
-                        LP Shares:{" "}
-                        {(Number(userState.lpSharesRaw) / 1e6).toFixed(4)}
-                      </span>
+
+                  {lpTab === "deposit" ? (
+                    <>
+                      {/* Quick-Snap USDG Deposit Presets */}
+                      <div className="grid grid-cols-4 gap-1.5 font-mono text-[10.5px] font-semibold">
+                        {["50", "100", "500", "1000"].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setLpInput(preset)}
+                            className={`py-1 border border-[#111318] cursor-pointer ${
+                              lpInput === preset
+                                ? "bg-[#111318] text-[#B8F83B]"
+                                : "bg-[#F2F3F5] hover:bg-[#B8F83B] text-[#111318]"
+                            }`}
+                          >
+                            ${Number(preset).toLocaleString("en-US")}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          step="10"
+                          min="1"
+                          value={lpInput}
+                          onChange={(e) => setLpInput(e.target.value)}
+                          className="flex-1 h-10 px-3 border border-[#111318] bg-[#F2F3F5] focus:bg-[#FFFFFF] font-mono text-[13.5px] font-semibold text-[#111318] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={txPending}
+                          onClick={handleDepositLp}
+                          className="px-4 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-50 border border-[#111318] font-mono text-[11.5px] font-semibold uppercase text-[#111318] cursor-pointer"
+                        >
+                          Deposit USDG
+                        </button>
+                      </div>
+                      {walletAddress && userState && (
+                        <div className="font-mono text-[10.5px] text-[#525866] flex justify-between">
+                          <span>
+                            Wallet USDG: $
+                            {userState.usdgBalanceFormatted.toFixed(2)}
+                          </span>
+                          <span>
+                            LP Shares:{" "}
+                            {Number(
+                              formatUnits(userLpSharesRaw, 6)
+                            ).toLocaleString("en-US", {
+                              maximumFractionDigits: 4,
+                            })}
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="space-y-3">
+                      {/* User LP Position & Max Withdrawable Summary */}
+                      <div className="border border-[#111318] bg-[#F2F3F5] p-3 space-y-1.5 font-mono text-[11px]">
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[#525866]">
+                            Your LP Shares
+                          </span>
+                          <span className="font-semibold text-[#111318]">
+                            {Number(
+                              formatUnits(userLpSharesRaw, 6)
+                            ).toLocaleString("en-US", {
+                              maximumFractionDigits: 4,
+                            })}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[#525866]">
+                            Total Position Value
+                          </span>
+                          <span className="font-semibold text-[#111318]">
+                            {formatUsdg(
+                              Number(formatUnits(userLpPositionUsdgRaw, 6))
+                            )}{" "}
+                            USDG
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-2 border-t border-[#D6D9E0] pt-1.5">
+                          <span className="text-[#525866]">
+                            Max Immediately Withdrawable
+                          </span>
+                          <span className="font-semibold text-[#0E9F6E]">
+                            {formatUsdg(
+                              Number(formatUnits(maxWithdrawableUsdgRaw, 6))
+                            )}{" "}
+                            USDG
+                          </span>
+                        </div>
+                      </div>
+
+                      {userReservedLockedUsdgRaw > BigInt(0) && (
+                        <div className="border border-[#7C69FF] bg-[#F5F3FF] px-3 py-2 font-mono text-[10.5px] text-[#525866] leading-relaxed">
+                          <strong className="text-[#7C69FF]">
+                            {formatUsdg(
+                              Number(formatUnits(userReservedLockedUsdgRaw, 6))
+                            )}{" "}
+                            currently reserved
+                          </strong>{" "}
+                          backing open trader slips. Reserved liquidity unlocks
+                          automatically as holders cash out early or tranches
+                          settle at expiry.
+                        </div>
+                      )}
+
+                      {/* Quick-Snap Withdraw Percentage Chips */}
+                      <div className="grid grid-cols-4 gap-1.5 font-mono text-[10.5px] font-semibold">
+                        {[
+                          { label: "25%", pct: 25 },
+                          { label: "50%", pct: 50 },
+                          { label: "75%", pct: 75 },
+                          { label: "MAX", pct: 100 },
+                        ].map((chip) => (
+                          <button
+                            key={chip.label}
+                            type="button"
+                            disabled={maxWithdrawableSharesRaw === BigInt(0)}
+                            onClick={() => handleWithdrawSnap(chip.pct)}
+                            className="py-1 border border-[#111318] bg-[#F2F3F5] hover:bg-[#B8F83B] disabled:opacity-35 disabled:cursor-not-allowed text-[#111318] cursor-pointer"
+                          >
+                            {chip.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* LP Shares Input + Payout Preview */}
+                      <div className="space-y-1.5">
+                        <div className="flex justify-between font-mono text-[10.5px] text-[#525866]">
+                          <span>LP Shares to Withdraw</span>
+                          <span className="font-semibold text-[#0E9F6E]">
+                            ≈ $
+                            {Number(
+                              formatUnits(estWithdrawUsdgRaw, 6)
+                            ).toFixed(2)}{" "}
+                            USDG
+                          </span>
+                        </div>
+                        <input
+                          type="number"
+                          step="1"
+                          min="0"
+                          placeholder={
+                            walletAddress
+                              ? "Enter LP shares"
+                              : "Connect wallet to view LP shares"
+                          }
+                          value={withdrawSharesInput}
+                          onChange={(e) =>
+                            setWithdrawSharesInput(e.target.value)
+                          }
+                          className="w-full h-10 px-3 border border-[#111318] bg-[#F2F3F5] focus:bg-[#FFFFFF] font-mono text-[13.5px] font-semibold text-[#111318] focus:outline-none"
+                        />
+                        {withdrawExceedsMax && (
+                          <div className="font-mono text-[10.5px] text-[#D93838]">
+                            Exceeds max withdrawable (
+                            {Number(
+                              formatUnits(maxWithdrawableSharesRaw, 6)
+                            ).toFixed(4)}{" "}
+                            shares). Click MAX for safe withdrawal.
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={
+                          txPending ||
+                          (Boolean(walletAddress) &&
+                            (parsedWithdrawSharesRaw === BigInt(0) ||
+                              withdrawExceedsMax))
+                        }
+                        onClick={
+                          walletAddress
+                            ? handleWithdrawLp
+                            : () => void handleConnectWallet()
+                        }
+                        className="w-full py-2.5 bg-[#111318] hover:bg-[#7C69FF] disabled:opacity-45 disabled:cursor-not-allowed text-[#FFFFFF] border border-[#111318] font-mono text-[11.5px] font-semibold uppercase tracking-[0.08em] cursor-pointer transition-colors"
+                      >
+                        {txPending
+                          ? "Withdrawing from SlipsVault…"
+                          : walletAddress
+                            ? `Withdraw USDG${
+                                estWithdrawUsdgRaw > BigInt(0)
+                                  ? ` (≈ $${Number(
+                                      formatUnits(estWithdrawUsdgRaw, 6)
+                                    ).toFixed(2)})`
+                                  : ""
+                              }`
+                            : "Connect 4663 Wallet to Withdraw"}
+                      </button>
                     </div>
                   )}
                 </div>
               </div>
             </div>
+
+            {/* Owner-Only Emergency Kill-Switch Panel (strictly hidden for non-owners) */}
+            {isVaultOwner && (
+              <div className="border-2 border-[#D93838] bg-[#FFFFFF] shadow-[4px_4px_0px_#D93838]">
+                <div className="px-4 py-3 border-b border-[#D93838] bg-[#111318] text-[#FFFFFF] flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle
+                      className="w-4 h-4 text-[#D93838]"
+                      strokeWidth={2.25}
+                    />
+                    <span className="font-pixel text-[14px] uppercase">
+                      OWNER EMERGENCY KILL-SWITCH
+                    </span>
+                    <span className="font-mono text-[10px] px-2 py-0.5 border border-[#FFFFFF]/30 text-[#FFFFFF]/80">
+                      OWNER: {truncateAddress(userState?.vaultOwner ?? "")}
+                    </span>
+                  </div>
+                  <span
+                    className={`font-mono text-[10.5px] font-semibold uppercase px-2.5 py-0.5 border ${
+                      vaultPaused
+                        ? "bg-[#D93838] text-[#FFFFFF] border-[#FFFFFF]"
+                        : "bg-[#B8F83B] text-[#111318] border-[#111318]"
+                    }`}
+                  >
+                    {vaultPaused ? "PAUSED · BUYS FROZEN" : "ACTIVE · BUYS OPEN"}
+                  </span>
+                </div>
+
+                <div className="p-4 space-y-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 border border-[#111318] divide-y sm:divide-y-0 sm:divide-x divide-[#111318] bg-[#F2F3F5] font-mono text-[11px]">
+                    <div className="p-2.5">
+                      <div className="text-[9px] uppercase text-[#525866]">
+                        Vault Pause Status
+                      </div>
+                      <div
+                        className={`font-semibold text-[13px] mt-0.5 ${
+                          vaultPaused ? "text-[#D93838]" : "text-[#0E9F6E]"
+                        }`}
+                      >
+                        {vaultPaused ? "PAUSED (FROZEN)" : "ACTIVE"}
+                      </div>
+                    </div>
+                    <div className="p-2.5">
+                      <div className="text-[9px] uppercase text-[#525866]">
+                        maxSingleBuyUsdg
+                      </div>
+                      <div className="font-semibold text-[#111318] text-[13px] mt-0.5">
+                        ${liveMaxSingleBuyUsd.toFixed(2)} USDG
+                      </div>
+                    </div>
+                    <div className="p-2.5">
+                      <div className="text-[9px] uppercase text-[#525866]">
+                        maxTrancheUtilizationBps
+                      </div>
+                      <div className="font-semibold text-[#7C69FF] text-[13px] mt-0.5">
+                        {liveMaxUtilPct}% ({liveMaxUtilBps} bps)
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {!confirmFreeze ? (
+                      <button
+                        type="button"
+                        disabled={txPending || vaultPaused}
+                        onClick={() => setConfirmFreeze(true)}
+                        className="px-4 py-2 bg-[#D93838] hover:bg-[#B72626] disabled:opacity-40 disabled:cursor-not-allowed text-[#FFFFFF] border border-[#111318] font-mono text-[11px] font-semibold uppercase tracking-[0.06em] cursor-pointer"
+                      >
+                        {vaultPaused
+                          ? "Vault Already Frozen"
+                          : "Emergency Freeze Buys"}
+                      </button>
+                    ) : (
+                      <div className="inline-flex flex-wrap items-center gap-2 p-1.5 border border-[#D93838] bg-[#FCECEC]">
+                        <span className="font-mono text-[10.5px] font-semibold text-[#D93838] px-1">
+                          Confirm SlipsVault.pause()?
+                        </span>
+                        <button
+                          type="button"
+                          disabled={txPending}
+                          onClick={handleEmergencyFreeze}
+                          className="px-3 py-1.5 bg-[#D93838] hover:bg-[#B72626] text-[#FFFFFF] border border-[#111318] font-mono text-[10.5px] font-semibold uppercase cursor-pointer"
+                        >
+                          Confirm Freeze Now
+                        </button>
+                        <button
+                          type="button"
+                          disabled={txPending}
+                          onClick={() => setConfirmFreeze(false)}
+                          className="px-2.5 py-1.5 bg-[#FFFFFF] hover:bg-[#F2F3F5] text-[#111318] border border-[#111318] font-mono text-[10.5px] font-semibold uppercase cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={txPending || !needsOwnerRestore}
+                      onClick={handleRestoreNormalLimits}
+                      className="px-4 py-2 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-40 disabled:cursor-not-allowed text-[#111318] border border-[#111318] font-mono text-[11px] font-semibold uppercase tracking-[0.06em] cursor-pointer"
+                    >
+                      Restore Normal Limits ($50 / 35% / Unpause)
+                    </button>
+                  </div>
+
+                  <p className="font-mono text-[11px] text-[#525866] leading-relaxed">
+                    Non-custodial vault: freezing halts new buys immediately so
+                    LP cannot be drained; LP wallets withdraw unreserved USDG
+                    directly via the WITHDRAW LP tab above.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         </section>
       </main>
@@ -995,6 +1482,16 @@ export function StakeApp({
             >
               GitHub
             </a>
+            {SLIPS_X_URL && (
+              <a
+                href={SLIPS_X_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2.5 py-1 border border-[#FFFFFF]/35 hover:border-[#B8F83B]"
+              >
+                X
+              </a>
+            )}
             <Link
               href="/desk"
               className="px-2.5 py-1 border border-[#FFFFFF]/35 hover:border-[#B8F83B]"

@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Slips Market — Fractional ERC-20 Stock Option Slips on Robinhood Chain 4663">
+  <defs>
+    <pattern id="daylight-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#DFE3EC" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Daylight Grid Background -->
+  <rect width="1200" height="320" fill="#F4F5F7"/>
+  <rect width="1200" height="320" fill="url(#daylight-grid)"/>
+
+  <!-- Hard 4px Offset Brutalist Shadow -->
+  <rect x="30" y="28" width="1148" height="268" fill="#111318"/>
+
+  <!-- Main Brutalist Card Frame -->
+  <rect x="24" y="22" width="1148" height="268" fill="#FFFFFF" stroke="#111318" stroke-width="3"/>
+
+  <!-- Top Dark Telemetry Strip -->
+  <rect x="24" y="22" width="1148" height="44" fill="#111318"/>
+  <rect x="44" y="38" width="12" height="12" fill="#B8FF2C"/>
+  <text x="66" y="49" fill="#FFFFFF" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700" letter-spacing="1.6">ROBINHOOD CHAIN · 4663</text>
+
+  <!-- Sourcify Verified Violet Pill in Header -->
+  <rect x="310" y="32" width="218" height="24" fill="#7B61FF"/>
+  <text x="419" y="48" text-anchor="middle" fill="#FFFFFF" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="1.2">8/8 SOURCIFY VERIFIED</text>
+
+  <!-- Right Header Tag -->
+  <text x="1152" y="49" text-anchor="end" fill="#B8FF2C" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="700" letter-spacing="1.4">SLIPSMARKET.XYZ · @SLIPSMARKET</text>
+
+  <!-- Left Content Area -->
+  <!-- Acid Lime Accent Bar -->
+  <rect x="48" y="86" width="10" height="120" fill="#B8FF2C" stroke="#111318" stroke-width="2"/>
+
+  <!-- Pixelated / Geometric Brand Title -->
+  <text x="74" y="136" fill="#7B61FF" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="54" font-weight="900" letter-spacing="3">SLIPS</text>
+  <text x="272" y="136" fill="#111318" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="54" font-weight="900" letter-spacing="3">MARKET.</text>
+
+  <!-- Core Value Proposition Subtitle -->
+  <text x="76" y="170" fill="#111318" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="16" font-weight="700" letter-spacing="1.5">1 SHARE = 1,000 FRACTIONAL OPTION SLIPS</text>
+  <text x="76" y="196" fill="#525866" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13.5" font-weight="500">Zero-tax ERC-20 stock option slips backed by 100% solvent USDG reserves.</text>
+
+  <!-- Bottom Feature Pills -->
+  <!-- Pill 1: Acid Lime -->
+  <rect x="52" y="226" width="212" height="34" fill="#111318"/>
+  <rect x="48" y="222" width="212" height="34" fill="#B8FF2C" stroke="#111318" stroke-width="2"/>
+  <text x="154" y="244" text-anchor="middle" fill="#111318" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="800" letter-spacing="0.8">1-TX ETH OR USDG BUYS</text>
+
+  <!-- Pill 2: Violet -->
+  <rect x="278" y="226" width="224" height="34" fill="#111318"/>
+  <rect x="274" y="222" width="224" height="34" fill="#7B61FF" stroke="#111318" stroke-width="2"/>
+  <text x="386" y="244" text-anchor="middle" fill="#FFFFFF" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="800" letter-spacing="0.8">75% REAL USDG STAKING</text>
+
+  <!-- Pill 3: Daylight White -->
+  <rect x="516" y="226" width="212" height="34" fill="#111318"/>
+  <rect x="512" y="222" width="212" height="34" fill="#F4F5F7" stroke="#111318" stroke-width="2"/>
+  <text x="618" y="244" text-anchor="middle" fill="#111318" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="800" letter-spacing="0.8">NON-CUSTODIAL VAULT</text>
+
+  <!-- Pill 4: Ink -->
+  <rect x="742" y="226" width="144" height="34" fill="#7B61FF"/>
+  <rect x="738" y="222" width="144" height="34" fill="#111318" stroke="#111318" stroke-width="2"/>
+  <text x="810" y="244" text-anchor="middle" fill="#B8FF2C" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="800" letter-spacing="0.8">LIVE MCP API</text>
+
+  <!-- Right Side Pixel-Brutalist Voxel Stack Graphic -->
+  <g transform="translate(918, 84)">
+    <!-- Outer Blueprint Box -->
+    <rect x="4" y="4" width="228" height="176" fill="#111318"/>
+    <rect x="0" y="0" width="228" height="176" fill="#F4F5F7" stroke="#111318" stroke-width="2.5"/>
+
+    <!-- Inner Isometric Pixel-Slab Stack -->
+    <!-- Bottom Ink Slab -->
+    <polygon points="114,132 194,104 114,76 34,104" fill="#111318"/>
+    <polygon points="34,104 114,132 114,148 34,120" fill="#2A2E3A" stroke="#111318" stroke-width="2"/>
+    <polygon points="194,104 114,132 114,148 194,120" fill="#111318" stroke="#111318" stroke-width="2"/>
+
+    <!-- Middle Violet Slab -->
+    <polygon points="114,108 194,80 114,52 34,80" fill="#9482FF" stroke="#111318" stroke-width="2"/>
+    <polygon points="34,80 114,108 114,122 34,94" fill="#7B61FF" stroke="#111318" stroke-width="2"/>
+    <polygon points="194,80 114,108 114,122 194,94" fill="#5D44E0" stroke="#111318" stroke-width="2"/>
+
+    <!-- Top Acid Lime Fractional Slips Grid -->
+    <polygon points="114,82 194,54 114,26 34,54" fill="#B8FF2C" stroke="#111318" stroke-width="2"/>
+    <polygon points="34,54 114,82 114,94 34,66" fill="#9CE01B" stroke="#111318" stroke-width="2"/>
+    <polygon points="194,54 114,82 114,94 194,66" fill="#7BB80E" stroke="#111318" stroke-width="2"/>
+
+    <!-- Pixel Subdivision Grid Lines on Top Slab -->
+    <line x1="74" y1="40" x2="154" y2="68" stroke="#111318" stroke-width="1.5"/>
+    <line x1="154" y1="40" x2="74" y2="68" stroke="#111318" stroke-width="1.5"/>
+
+    <!-- Footer Caption inside Graphic Box -->
+    <rect x="0" y="150" width="228" height="26" fill="#111318"/>
+    <text x="114" y="167" text-anchor="middle" fill="#B8FF2C" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="1.2">NVDA · TSLA · MSTR SLIPS</text>
+  </g>
+</svg>
