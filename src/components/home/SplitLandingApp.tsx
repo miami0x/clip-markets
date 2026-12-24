@@ -12,7 +12,6 @@ import {
   Copy,
   RefreshCw,
   Terminal,
-  Wallet,
 } from "lucide-react";
 import { SLIPS_CONTRACTS } from "@/lib/contracts/abis";
 import type {
@@ -23,10 +22,14 @@ import type {
 } from "@/lib/protocol/types";
 import {
   connectRobinhoodWallet,
+  disconnectRobinhoodWallet,
+  formatWalletError,
   getEthereumProvider,
+  restoreConnectedWallet,
   ROBINHOOD_EXPLORER_PUBLIC,
   truncateAddress,
 } from "@/lib/wallet/robinhoodWallet";
+import { WalletConnectControl } from "@/components/WalletConnectControl";
 import { Decode } from "@/components/motion/Decode";
 import { SideThread } from "@/components/motion/SideThread";
 import { VoxelEmblemSvg } from "@/components/home/VoxelEmblemSvg";
@@ -99,6 +102,8 @@ export function SplitLandingApp({
   const [selectedCardIdx, setSelectedCardIdx] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [walletAddress, setWalletAddress] = useState<`0x${string}` | null>(null);
+  const [walletName, setWalletName] = useState<string | null>(null);
+  const [walletConnecting, setWalletConnecting] = useState(false);
   const [walletNotice, setWalletNotice] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const marketsGridRef = useRef<HTMLDivElement | null>(null);
@@ -221,34 +226,57 @@ export function SplitLandingApp({
   }, [initialMarkets, initialChainStatus, refreshLiveTelemetry]);
 
   useEffect(() => {
+    let cancelled = false;
+    void restoreConnectedWallet().then((restored) => {
+      if (!cancelled && restored) {
+        setWalletAddress(restored.address);
+        setWalletName(restored.walletName);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     const provider = getEthereumProvider();
     if (!provider?.on) return;
     const onAccountsChanged = (accounts: unknown) => {
       const list = Array.isArray(accounts) ? accounts : [];
-      setWalletAddress(list[0] ? (String(list[0]) as `0x${string}`) : null);
+      const next = list[0] ? (String(list[0]) as `0x${string}`) : null;
+      setWalletAddress(next);
+      if (!next) setWalletName(null);
     };
     provider.on("accountsChanged", onAccountsChanged);
     return () => {
       provider.removeListener?.("accountsChanged", onAccountsChanged);
     };
-  }, []);
+  }, [walletAddress]);
 
-  const handleConnectWallet = useCallback(async (): Promise<
-    `0x${string}` | null
-  > => {
+  const handleConnectWallet = useCallback(
+    async (preferredRdns?: string): Promise<`0x${string}` | null> => {
+      setWalletNotice(null);
+      setWalletConnecting(true);
+      try {
+        const res = await connectRobinhoodWallet(preferredRdns);
+        setWalletAddress(res.address);
+        setWalletName(res.walletName);
+        return res.address;
+      } catch (err) {
+        setWalletNotice(formatWalletError(err));
+        return null;
+      } finally {
+        setWalletConnecting(false);
+      }
+    },
+    []
+  );
+
+  const handleDisconnectWallet = useCallback(() => {
+    disconnectRobinhoodWallet();
+    setWalletAddress(null);
+    setWalletName(null);
     setWalletNotice(null);
-    try {
-      const res = await connectRobinhoodWallet();
-      setWalletAddress(res.address);
-      return res.address;
-    } catch (err) {
-      setWalletNotice(
-        err instanceof Error
-          ? err.message
-          : "Failed to connect wallet on Chain 4663."
-      );
-      return null;
-    }
   }, []);
 
   const handleCopyText = async (key: string, value: string) => {
@@ -571,22 +599,15 @@ export function SplitLandingApp({
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => void handleConnectWallet()}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] border border-[#111318] transition-colors cursor-pointer ${
-                walletAddress
-                  ? "bg-[#B8F83B] text-[#111318]"
-                  : "bg-[#FFFFFF] hover:bg-[#B8F83B] text-[#111318]"
-              }`}
-            >
-              <Wallet className="w-3.5 h-3.5" strokeWidth={1.75} />
-              <span>
-                {walletAddress
-                  ? truncateAddress(walletAddress)
-                  : "Connect Wallet"}
-              </span>
-            </button>
+            <WalletConnectControl
+              walletAddress={walletAddress}
+              walletName={walletName}
+              connecting={walletConnecting}
+              onConnect={handleConnectWallet}
+              onDisconnect={handleDisconnectWallet}
+              connectLabel="Connect Wallet"
+              variant="hero-right"
+            />
           </div>
 
           <VoxelStage

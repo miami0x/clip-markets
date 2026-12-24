@@ -26,6 +26,8 @@ export const ROBINHOOD_RPC_PUBLIC = "https://rpc.mainnet.chain.robinhood.com";
 export const ROBINHOOD_EXPLORER_PUBLIC = "https://robinhoodchain.blockscout.com";
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as const;
+export const SLIPS_WALLET_RDNS_STORAGE_KEY = "slips_wallet_rdns";
+const WALLET_REQUEST_TIMEOUT_MS = 25_000;
 
 export const robinhoodClientChain = defineChain({
   id: ROBINHOOD_CHAIN_ID_DEC,
@@ -45,9 +47,44 @@ export const robinhoodClientChain = defineChain({
 });
 
 export interface Eip1193Provider {
-  request(args: { method: string; params?: unknown[] | Record<string, unknown> }): Promise<unknown>;
+  request(args: {
+    method: string;
+    params?: unknown[] | Record<string, unknown>;
+  }): Promise<unknown>;
   on?(event: string, listener: (...args: unknown[]) => void): void;
   removeListener?(event: string, listener: (...args: unknown[]) => void): void;
+  isMetaMask?: boolean;
+  isTronLink?: boolean;
+  isRabby?: boolean;
+  isCoinbaseWallet?: boolean;
+  isBraveWallet?: boolean;
+  isPhantom?: boolean;
+  providers?: Eip1193Provider[];
+}
+
+export interface EIP6963ProviderInfo {
+  uuid: string;
+  name: string;
+  icon: string;
+  rdns: string;
+}
+
+export interface EIP6963ProviderDetail {
+  info: EIP6963ProviderInfo;
+  provider: Eip1193Provider;
+}
+
+export interface InjectedWalletOption {
+  rdns: string;
+  name: string;
+  icon?: string;
+  isMetaMask: boolean;
+  isRecommended: boolean;
+  provider: Eip1193Provider;
+}
+
+interface EIP6963AnnounceProviderEvent extends Event {
+  detail: EIP6963ProviderDetail;
 }
 
 declare global {
@@ -64,9 +101,426 @@ const readClient = createPublicClient({
   }),
 });
 
-export function getEthereumProvider(): Eip1193Provider | null {
+// Module-level EIP-6963 registry & selected provider state
+const discoveredProviders = new Map<string, EIP6963ProviderDetail>();
+const discoveryListeners = new Set<() => void>();
+let discoveryInitialized = false;
+let activeProvider: Eip1193Provider | null = null;
+let activeWalletRdns: string | null = null;
+let activeWalletName: string | null = null;
+
+const LEGACY_METAMASK_RDNS = "legacy:io.metamask";
+const LEGACY_INJECTED_RDNS = "legacy:injected";
+
+const WALLET_PRIORITY_RDNS: Record<string, number> = {
+  "io.metamask": 0,
+  "io.metamask.flask": 1,
+  "io.rabby": 2,
+  "com.coinbase.wallet": 3,
+  "me.rainbow": 4,
+  "app.phantom": 5,
+  "com.robinhood.wallet": 6,
+  "com.trustwallet.app": 7,
+  "com.okex.wallet": 8,
+};
+
+function notifyDiscoveryListeners(): void {
+  discoveryListeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      // Ignore subscriber errors
+    }
+  });
+}
+
+function readSavedWalletRdns(): string | null {
   if (typeof window === "undefined") return null;
-  return window.ethereum ?? null;
+  try {
+    const val = window.localStorage.getItem(SLIPS_WALLET_RDNS_STORAGE_KEY);
+    return val && val.trim().length > 0 ? val.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedWalletRdns(rdns: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (rdns) {
+      window.localStorage.setItem(SLIPS_WALLET_RDNS_STORAGE_KEY, rdns);
+    } else {
+      window.localStorage.removeItem(SLIPS_WALLET_RDNS_STORAGE_KEY);
+    }
+  } catch {
+    // Storage unavailable
+  }
+}
+
+export function isTronLinkProvider(
+  provider: Eip1193Provider | null | undefined,
+  info?: Pick<EIP6963ProviderInfo, "rdns" | "name">
+): boolean {
+  if (provider?.isTronLink === true) return true;
+  if (info?.rdns && info.rdns.toLowerCase().includes("tronlink")) return true;
+  if (info?.name && info.name.toLowerCase().includes("tronlink")) return true;
+  return false;
+}
+
+function isEip6963MetaMask(detail: EIP6963ProviderDetail): boolean {
+  if (isTronLinkProvider(detail.provider, detail.info)) return false;
+  const rdns = detail.info.rdns.toLowerCase();
+  const name = detail.info.name.trim().toLowerCase();
+  return (
+    rdns === "io.metamask" ||
+    rdns === "io.metamask.flask" ||
+    name === "metamask"
+  );
+}
+
+function isPureLegacyMetaMask(provider: Eip1193Provider): boolean {
+  return Boolean(
+    provider.isMetaMask &&
+      !provider.isTronLink &&
+      !provider.isRabby &&
+      !provider.isCoinbaseWallet &&
+      !provider.isBraveWallet &&
+      !provider.isPhantom
+  );
+}
+
+function getWalletPriority(detail: EIP6963ProviderDetail): number {
+  const rdns = detail.info.rdns.toLowerCase();
+  if (rdns in WALLET_PRIORITY_RDNS) {
+    return WALLET_PRIORITY_RDNS[rdns];
+  }
+  if (isEip6963MetaMask(detail)) return 1;
+  return 20;
+}
+
+function findLegacyMetaMaskProvider(): Eip1193Provider | null {
+  if (typeof window === "undefined" || !window.ethereum) return null;
+  const providers = Array.isArray(window.ethereum.providers)
+    ? window.ethereum.providers
+    : [];
+  const pureInArray = providers.find((p) => isPureLegacyMetaMask(p));
+  if (pureInArray) return pureInArray;
+  if (isPureLegacyMetaMask(window.ethereum)) return window.ethereum;
+  return null;
+}
+
+export function initEip6963Discovery(): void {
+  if (typeof window === "undefined" || discoveryInitialized) return;
+  discoveryInitialized = true;
+
+  const onAnnounce = (event: Event) => {
+    const customEvent = event as EIP6963AnnounceProviderEvent;
+    const detail = customEvent?.detail;
+    if (
+      !detail ||
+      !detail.info ||
+      typeof detail.info.rdns !== "string" ||
+      !detail.info.rdns.trim() ||
+      !detail.provider ||
+      typeof detail.provider.request !== "function"
+    ) {
+      return;
+    }
+
+    const rdns = detail.info.rdns.trim();
+    const existing = discoveredProviders.get(rdns);
+    discoveredProviders.set(rdns, {
+      info: { ...detail.info, rdns },
+      provider: detail.provider,
+    });
+    if (!existing || existing.provider !== detail.provider) {
+      notifyDiscoveryListeners();
+    }
+  };
+
+  window.addEventListener("eip6963:announceProvider", onAnnounce);
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+}
+
+// Kick off EIP-6963 discovery immediately on browser load
+if (typeof window !== "undefined") {
+  initEip6963Discovery();
+}
+
+export function requestEip6963Providers(): void {
+  if (typeof window === "undefined") return;
+  initEip6963Discovery();
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+}
+
+export function subscribeDiscoveredWallets(listener: () => void): () => void {
+  initEip6963Discovery();
+  discoveryListeners.add(listener);
+  return () => {
+    discoveryListeners.delete(listener);
+  };
+}
+
+export function listInjectedWallets(): InjectedWalletOption[] {
+  if (typeof window === "undefined") return [];
+  initEip6963Discovery();
+
+  const eip6963Evm = Array.from(discoveredProviders.values())
+    .filter((detail) => !isTronLinkProvider(detail.provider, detail.info))
+    .sort((a, b) => {
+      const pa = getWalletPriority(a);
+      const pb = getWalletPriority(b);
+      if (pa !== pb) return pa - pb;
+      return a.info.name.localeCompare(b.info.name);
+    });
+
+  if (eip6963Evm.length > 0) {
+    return eip6963Evm.map((detail) => {
+      const mm = isEip6963MetaMask(detail);
+      return {
+        rdns: detail.info.rdns,
+        name: detail.info.name,
+        icon: detail.info.icon,
+        isMetaMask: mm,
+        isRecommended: mm,
+        provider: detail.provider,
+      };
+    });
+  }
+
+  // Fallback when no EIP-6963 wallets announced yet
+  const legacyList: InjectedWalletOption[] = [];
+  const legacyMm = findLegacyMetaMaskProvider();
+  if (legacyMm) {
+    legacyList.push({
+      rdns: LEGACY_METAMASK_RDNS,
+      name: "MetaMask",
+      isMetaMask: true,
+      isRecommended: true,
+      provider: legacyMm,
+    });
+  } else if (window.ethereum && !isTronLinkProvider(window.ethereum)) {
+    legacyList.push({
+      rdns: LEGACY_INJECTED_RDNS,
+      name: window.ethereum.isRabby
+        ? "Rabby Wallet"
+        : window.ethereum.isCoinbaseWallet
+          ? "Coinbase Wallet"
+          : "Browser Wallet",
+      isMetaMask: false,
+      isRecommended: false,
+      provider: window.ethereum,
+    });
+  }
+
+  return legacyList;
+}
+
+function findDiscoveredByRdns(rdns: string): EIP6963ProviderDetail | null {
+  const exact = discoveredProviders.get(rdns);
+  if (exact) return exact;
+  const target = rdns.toLowerCase();
+  for (const [key, detail] of discoveredProviders.entries()) {
+    if (key.toLowerCase() === target) return detail;
+  }
+  return null;
+}
+
+export interface ResolvedWalletProvider {
+  provider: Eip1193Provider;
+  rdns: string | null;
+  name: string;
+  isMetaMask: boolean;
+}
+
+export function getPreferredProvider(
+  preferredRdns?: string
+): ResolvedWalletProvider | null {
+  if (typeof window === "undefined") return null;
+  initEip6963Discovery();
+
+  const resolveByRdns = (
+    rdns: string,
+    allowTronLink: boolean
+  ): ResolvedWalletProvider | null => {
+    const found = findDiscoveredByRdns(rdns);
+    if (found && (allowTronLink || !isTronLinkProvider(found.provider, found.info))) {
+      return {
+        provider: found.provider,
+        rdns: found.info.rdns,
+        name: found.info.name,
+        isMetaMask: isEip6963MetaMask(found),
+      };
+    }
+    if (rdns === LEGACY_METAMASK_RDNS) {
+      const legacyMm = findLegacyMetaMaskProvider();
+      if (legacyMm) {
+        return {
+          provider: legacyMm,
+          rdns: LEGACY_METAMASK_RDNS,
+          name: "MetaMask",
+          isMetaMask: true,
+        };
+      }
+    }
+    if (
+      rdns === LEGACY_INJECTED_RDNS &&
+      window.ethereum &&
+      !isTronLinkProvider(window.ethereum)
+    ) {
+      return {
+        provider: window.ethereum,
+        rdns: LEGACY_INJECTED_RDNS,
+        name: "Browser Wallet",
+        isMetaMask: false,
+      };
+    }
+    return null;
+  };
+
+  // 1. Explicitly passed preferredRdns (or saved slips_wallet_rdns if still installed)
+  if (preferredRdns) {
+    const explicit = resolveByRdns(preferredRdns, false);
+    if (explicit) return explicit;
+  } else {
+    const savedRdns = readSavedWalletRdns();
+    if (savedRdns) {
+      const saved = resolveByRdns(savedRdns, false);
+      if (saved) return saved;
+    }
+  }
+
+  // 2. EIP-6963 MetaMask (io.metamask / io.metamask.flask / name "MetaMask" without isTronLink)
+  const eip6963NonTron = Array.from(discoveredProviders.values()).filter(
+    (d) => !isTronLinkProvider(d.provider, d.info)
+  );
+  const metaMaskDetail =
+    eip6963NonTron.find((d) => d.info.rdns.toLowerCase() === "io.metamask") ??
+    eip6963NonTron.find(
+      (d) => d.info.rdns.toLowerCase() === "io.metamask.flask"
+    ) ??
+    eip6963NonTron.find((d) => isEip6963MetaMask(d));
+
+  if (metaMaskDetail) {
+    return {
+      provider: metaMaskDetail.provider,
+      rdns: metaMaskDetail.info.rdns,
+      name: metaMaskDetail.info.name,
+      isMetaMask: true,
+    };
+  }
+
+  // 3. Legacy window.ethereum.providers pure MetaMask entry
+  const legacyMm = findLegacyMetaMaskProvider();
+  if (legacyMm) {
+    return {
+      provider: legacyMm,
+      rdns: LEGACY_METAMASK_RDNS,
+      name: "MetaMask",
+      isMetaMask: true,
+    };
+  }
+
+  // 4. Other reputable EIP-6963 EVM wallets (Rabby, Coinbase, Rainbow, Phantom, etc.) excluding TronLink
+  if (eip6963NonTron.length > 0) {
+    eip6963NonTron.sort((a, b) => getWalletPriority(a) - getWalletPriority(b));
+    const best = eip6963NonTron[0];
+    return {
+      provider: best.provider,
+      rdns: best.info.rdns,
+      name: best.info.name,
+      isMetaMask: false,
+    };
+  }
+
+  // 5. Raw window.ethereum ONLY as final fallback if !window.ethereum.isTronLink (or literally nothing else exists)
+  if (window.ethereum && !isTronLinkProvider(window.ethereum)) {
+    return {
+      provider: window.ethereum,
+      rdns: LEGACY_INJECTED_RDNS,
+      name: window.ethereum.isRabby
+        ? "Rabby Wallet"
+        : window.ethereum.isCoinbaseWallet
+          ? "Coinbase Wallet"
+          : "Browser Wallet",
+      isMetaMask: false,
+    };
+  }
+
+  if (window.ethereum) {
+    return {
+      provider: window.ethereum,
+      rdns: null,
+      name: "Injected Wallet",
+      isMetaMask: false,
+    };
+  }
+
+  return null;
+}
+
+export function getEthereumProvider(
+  preferredRdns?: string
+): Eip1193Provider | null {
+  if (typeof window === "undefined") return null;
+  if (!preferredRdns && activeProvider) {
+    return activeProvider;
+  }
+  return getPreferredProvider(preferredRdns)?.provider ?? null;
+}
+
+export function getActiveWalletMeta(): {
+  rdns: string | null;
+  name: string | null;
+  provider: Eip1193Provider | null;
+} {
+  return {
+    rdns: activeWalletRdns,
+    name: activeWalletName,
+    provider: activeProvider,
+  };
+}
+
+export function disconnectRobinhoodWallet(): void {
+  activeProvider = null;
+  activeWalletRdns = null;
+  activeWalletName = null;
+  writeSavedWalletRdns(null);
+  notifyDiscoveryListeners();
+}
+
+function extractErrorCode(err: unknown): number | undefined {
+  if (!err || typeof err !== "object") return undefined;
+  const obj = err as {
+    code?: unknown;
+    cause?: { code?: unknown };
+    data?: { code?: unknown };
+  };
+  if (typeof obj.code === "number") return obj.code;
+  if (typeof obj.cause?.code === "number") return obj.cause.code;
+  if (typeof obj.data?.code === "number") return obj.data.code;
+  return undefined;
+}
+
+async function requestWithTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs = WALLET_REQUEST_TIMEOUT_MS,
+  timeoutMessage = "Wallet popup closed or timed out — open your wallet extension or click Connect again."
+): Promise<T> {
+  let timerId: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timerId = setTimeout(() => {
+      reject(new Error(timeoutMessage));
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+    }
+  }
 }
 
 export function truncateAddress(address: string): string {
@@ -75,6 +529,13 @@ export function truncateAddress(address: string): string {
 }
 
 export function formatWalletError(err: unknown): string {
+  const code = extractErrorCode(err);
+  if (code === -32002) {
+    return "Wallet popup already open — open MetaMask extension to approve, or click Connect again.";
+  }
+  if (code === 4001) {
+    return "Request cancelled in wallet.";
+  }
   if (err && typeof err === "object") {
     const anyErr = err as {
       shortMessage?: string;
@@ -83,7 +544,11 @@ export function formatWalletError(err: unknown): string {
     };
     const msg = anyErr.shortMessage || anyErr.details || anyErr.message;
     if (msg) {
-      if (msg.toLowerCase().includes("user rejected")) {
+      const lower = msg.toLowerCase();
+      if (lower.includes("-32002") || lower.includes("already pending")) {
+        return "Wallet popup already open — open MetaMask extension to approve, or click Connect again.";
+      }
+      if (lower.includes("user rejected") || lower.includes("user denied")) {
         return "Transaction cancelled in wallet.";
       }
       return msg.length > 180 ? `${msg.slice(0, 177)}...` : msg;
@@ -96,67 +561,164 @@ export async function switchOrAddRobinhoodChain(
   provider: Eip1193Provider
 ): Promise<void> {
   try {
-    await provider.request({
-      method: "wallet_switchEthereumChain",
-      params: [{ chainId: ROBINHOOD_CHAIN_ID_HEX }],
-    });
+    await requestWithTimeout(
+      provider.request({
+        method: "wallet_switchEthereumChain",
+        params: [{ chainId: ROBINHOOD_CHAIN_ID_HEX }],
+      }),
+      WALLET_REQUEST_TIMEOUT_MS,
+      "Network switch timed out — open your wallet extension to approve Robinhood Chain (4663)."
+    );
   } catch (err: unknown) {
-    const code =
-      typeof err === "object" && err !== null && "code" in err
-        ? (err as { code?: number }).code
-        : undefined;
+    const code = extractErrorCode(err);
     if (code === 4902) {
-      await provider.request({
-        method: "wallet_addEthereumChain",
-        params: [
-          {
-            chainId: ROBINHOOD_CHAIN_ID_HEX,
-            chainName: "Robinhood Chain",
-            nativeCurrency: {
-              name: "Ether",
-              symbol: "ETH",
-              decimals: 18,
+      await requestWithTimeout(
+        provider.request({
+          method: "wallet_addEthereumChain",
+          params: [
+            {
+              chainId: ROBINHOOD_CHAIN_ID_HEX,
+              chainName: "Robinhood Chain",
+              nativeCurrency: {
+                name: "Ether",
+                symbol: "ETH",
+                decimals: 18,
+              },
+              rpcUrls: [ROBINHOOD_RPC_PUBLIC],
+              blockExplorerUrls: [ROBINHOOD_EXPLORER_PUBLIC],
             },
-            rpcUrls: [ROBINHOOD_RPC_PUBLIC],
-            blockExplorerUrls: [ROBINHOOD_EXPLORER_PUBLIC],
-          },
-        ],
-      });
+          ],
+        }),
+        WALLET_REQUEST_TIMEOUT_MS,
+        "Add network request timed out — open your wallet extension to approve Robinhood Chain (4663)."
+      );
+    } else if (code === -32002) {
+      throw new Error(
+        "Wallet popup already open — open MetaMask extension to approve, or click Connect again."
+      );
     } else {
       throw err;
     }
   }
 }
 
-export async function connectRobinhoodWallet(): Promise<{
+export async function restoreConnectedWallet(): Promise<{
+  address: `0x${string}`;
+  rdns: string | null;
+  walletName: string;
+} | null> {
+  if (typeof window === "undefined") return null;
+  initEip6963Discovery();
+
+  const savedRdns = readSavedWalletRdns();
+  if (!savedRdns && !activeProvider) return null;
+
+  const resolved = savedRdns
+    ? getPreferredProvider(savedRdns)
+    : activeProvider
+      ? {
+          provider: activeProvider,
+          rdns: activeWalletRdns,
+          name: activeWalletName ?? "Wallet",
+          isMetaMask: activeWalletRdns === "io.metamask",
+        }
+      : null;
+
+  if (!resolved) return null;
+
+  try {
+    const accounts = (await requestWithTimeout(
+      resolved.provider.request({ method: "eth_accounts" }),
+      5_000
+    )) as string[];
+    if (Array.isArray(accounts) && accounts[0]) {
+      activeProvider = resolved.provider;
+      activeWalletRdns = resolved.rdns;
+      activeWalletName = resolved.name;
+      return {
+        address: accounts[0] as `0x${string}`,
+        rdns: resolved.rdns,
+        walletName: resolved.name,
+      };
+    }
+  } catch {
+    // Silent restore failed
+  }
+  return null;
+}
+
+export async function connectRobinhoodWallet(preferredRdns?: string): Promise<{
   address: `0x${string}`;
   chainId: number;
+  rdns: string | null;
+  walletName: string;
 }> {
-  const provider = getEthereumProvider();
-  if (!provider) {
+  requestEip6963Providers();
+
+  // If switching explicitly, clear previous active binding first
+  if (preferredRdns && preferredRdns !== activeWalletRdns) {
+    activeProvider = null;
+    activeWalletRdns = null;
+    activeWalletName = null;
+  }
+
+  const resolved = getPreferredProvider(preferredRdns);
+  if (!resolved) {
     throw new Error(
-      "No EIP-1193 wallet detected. Install MetaMask, Rabby, or Robinhood Wallet to connect on Chain 4663."
+      "No EVM wallet detected. Install MetaMask, Rabby, or Coinbase Wallet to connect on Chain 4663."
     );
   }
 
-  const accounts = (await provider.request({
-    method: "eth_requestAccounts",
-  })) as string[];
+  const { provider, rdns, name } = resolved;
+
+  let accounts: string[];
+  try {
+    accounts = (await requestWithTimeout(
+      provider.request({ method: "eth_requestAccounts" }),
+      WALLET_REQUEST_TIMEOUT_MS,
+      "Wallet popup closed or timed out — click Connect again to reopen."
+    )) as string[];
+  } catch (err: unknown) {
+    const code = extractErrorCode(err);
+    const msg =
+      err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+    if (code === -32002 || msg.includes("-32002") || msg.includes("already pending")) {
+      throw new Error(
+        "Wallet popup already open — open MetaMask extension to approve, or click Connect again."
+      );
+    }
+    if (code === 4001 || msg.includes("user rejected") || msg.includes("user denied")) {
+      throw new Error("Connection cancelled in wallet.");
+    }
+    throw err;
+  }
 
   if (!accounts || accounts.length === 0) {
     throw new Error("Wallet returned no authorized accounts.");
   }
 
+  // Persist exact selected provider so all follow-up RPC & tx calls stay pinned to it
+  activeProvider = provider;
+  activeWalletRdns = rdns;
+  activeWalletName = name;
+  if (rdns) {
+    writeSavedWalletRdns(rdns);
+  }
+  notifyDiscoveryListeners();
+
   await switchOrAddRobinhoodChain(provider);
 
-  const chainHex = (await provider.request({
-    method: "eth_chainId",
-  })) as string;
+  const chainHex = (await requestWithTimeout(
+    provider.request({ method: "eth_chainId" }),
+    10_000
+  )) as string;
   const chainId = Number.parseInt(chainHex, 16);
 
   return {
     address: accounts[0] as `0x${string}`,
     chainId,
+    rdns,
+    walletName: name,
   };
 }
 
@@ -164,20 +726,23 @@ async function getReadyWalletClient() {
   const provider = getEthereumProvider();
   if (!provider) {
     throw new Error(
-      "No EIP-1193 wallet detected. Connect MetaMask, Rabby, or Robinhood Wallet."
+      "No EVM wallet detected. Connect MetaMask, Rabby, or Coinbase Wallet."
     );
   }
   await switchOrAddRobinhoodChain(provider);
 
-  const accounts = (await provider.request({
-    method: "eth_accounts",
-  })) as string[];
+  const accounts = (await requestWithTimeout(
+    provider.request({ method: "eth_accounts" }),
+    10_000
+  )) as string[];
   const account = (
     accounts?.[0]
       ? accounts[0]
-      : ((await provider.request({
-          method: "eth_requestAccounts",
-        })) as string[])[0]
+      : ((await requestWithTimeout(
+          provider.request({ method: "eth_requestAccounts" }),
+          WALLET_REQUEST_TIMEOUT_MS,
+          "Wallet popup closed or timed out — click Connect again."
+        )) as string[])[0]
   ) as `0x${string}` | undefined;
 
   if (!account) {

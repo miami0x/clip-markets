@@ -12,7 +12,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Terminal,
-  Wallet,
 } from "lucide-react";
 import { SLIPS_CONTRACTS } from "@/lib/contracts/abis";
 import type { ChainStatus, VaultProtocolSnapshot } from "@/lib/protocol/types";
@@ -21,9 +20,11 @@ import {
   claimCreatorFees,
   claimStakingYield,
   connectRobinhoodWallet,
+  disconnectRobinhoodWallet,
   fetchUserProtocolState,
   formatWalletError,
   getEthereumProvider,
+  restoreConnectedWallet,
   ROBINHOOD_EXPLORER_PUBLIC,
   stakeSlipsToken,
   truncateAddress,
@@ -31,6 +32,7 @@ import {
   type UserProtocolState,
 } from "@/lib/wallet/robinhoodWallet";
 import { Odometer } from "@/components/motion/Odometer";
+import { WalletConnectControl } from "@/components/WalletConnectControl";
 
 interface StakeAppProps {
   initialChainStatus: ChainStatus | null;
@@ -71,6 +73,8 @@ export function StakeApp({
   const [refreshing, setRefreshing] = useState(false);
 
   const [walletAddress, setWalletAddress] = useState<`0x${string}` | null>(null);
+  const [walletName, setWalletName] = useState<string | null>(null);
+  const [walletConnecting, setWalletConnecting] = useState(false);
   const [walletNotice, setWalletNotice] = useState<string | null>(null);
   const [userState, setUserState] = useState<UserProtocolState | null>(null);
 
@@ -121,19 +125,35 @@ export function StakeApp({
   }, [refreshAll]);
 
   useEffect(() => {
+    let cancelled = false;
+    void restoreConnectedWallet().then((restored) => {
+      if (!cancelled && restored) {
+        setWalletAddress(restored.address);
+        setWalletName(restored.walletName);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     const provider = getEthereumProvider();
     if (!provider?.on) return;
     const onAccountsChanged = (accounts: unknown) => {
       const list = Array.isArray(accounts) ? accounts : [];
       const next = list[0] ? (String(list[0]) as `0x${string}`) : null;
       setWalletAddress(next);
-      if (!next) setUserState(null);
+      if (!next) {
+        setWalletName(null);
+        setUserState(null);
+      }
     };
     provider.on("accountsChanged", onAccountsChanged);
     return () => {
       provider.removeListener?.("accountsChanged", onAccountsChanged);
     };
-  }, []);
+  }, [walletAddress]);
 
   useEffect(() => {
     if (!walletAddress) return;
@@ -151,22 +171,31 @@ export function StakeApp({
     };
   }, [walletAddress]);
 
-  const handleConnectWallet = useCallback(async (): Promise<
-    `0x${string}` | null
-  > => {
+  const handleConnectWallet = useCallback(
+    async (preferredRdns?: string): Promise<`0x${string}` | null> => {
+      setWalletNotice(null);
+      setWalletConnecting(true);
+      try {
+        const res = await connectRobinhoodWallet(preferredRdns);
+        setWalletAddress(res.address);
+        setWalletName(res.walletName);
+        return res.address;
+      } catch (err) {
+        setWalletNotice(formatWalletError(err));
+        return null;
+      } finally {
+        setWalletConnecting(false);
+      }
+    },
+    []
+  );
+
+  const handleDisconnectWallet = useCallback(() => {
+    disconnectRobinhoodWallet();
+    setWalletAddress(null);
+    setWalletName(null);
+    setUserState(null);
     setWalletNotice(null);
-    try {
-      const res = await connectRobinhoodWallet();
-      setWalletAddress(res.address);
-      return res.address;
-    } catch (err) {
-      setWalletNotice(
-        err instanceof Error
-          ? err.message
-          : "Failed to connect wallet on Chain 4663."
-      );
-      return null;
-    }
   }, []);
 
   const handleCopy = async (key: string, value: string) => {
@@ -337,20 +366,15 @@ export function StakeApp({
                 </span>
               </a>
             )}
-            <button
-              type="button"
-              onClick={() => void handleConnectWallet()}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-mono text-[11px] font-semibold uppercase border border-[#111318] transition-colors cursor-pointer ${
-                walletAddress
-                  ? "bg-[#B8F83B] text-[#111318]"
-                  : "bg-[#FFFFFF] hover:bg-[#111318] hover:text-[#FFFFFF] text-[#111318]"
-              }`}
-            >
-              <Wallet className="w-3.5 h-3.5" strokeWidth={1.75} />
-              <span>
-                {walletAddress ? truncateAddress(walletAddress) : "Connect 4663"}
-              </span>
-            </button>
+            <WalletConnectControl
+              walletAddress={walletAddress}
+              walletName={walletName}
+              connecting={walletConnecting}
+              onConnect={handleConnectWallet}
+              onDisconnect={handleDisconnectWallet}
+              connectLabel="Connect 4663"
+              variant="header"
+            />
           </div>
         </div>
 
