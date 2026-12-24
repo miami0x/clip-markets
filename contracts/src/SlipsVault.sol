@@ -26,7 +26,10 @@ contract SlipsVault is Ownable2Step, ReentrancyGuard, Pausable {
     uint8 public constant MAX_DISCOUNT_PCT = 50;
     uint16 public constant MAX_PROTOCOL_FEE_BPS = 500; // 5.00% hard cap
     uint16 public constant MAX_CASHOUT_SPREAD_BPS = 1_000; // 10.00% hard cap
+    uint16 public constant MIN_TRANCHE_UTILIZATION_BPS = 500; // 5.00% min per-tranche cap
+    uint16 public constant MAX_TRANCHE_UTILIZATION_BPS = 10_000; // 100.00% max per-tranche cap
     uint64 public constant MIN_MAX_QUOTE_AGE = 60; // 1 minute minimum
+    uint64 public constant MAX_CASHOUT_COOLDOWN = 7 days;
 
     struct TrancheData {
         bytes32 trancheId;
@@ -48,6 +51,7 @@ contract SlipsVault is Ownable2Step, ReentrancyGuard, Pausable {
         uint256 settlementSpotE8;
         uint256 payoutPerShareE6;
         uint256 exercisePoolUsdg;
+        bool vaultEnabled;
     }
 
     IERC20 public immutable usdg;
@@ -61,8 +65,14 @@ contract SlipsVault is Ownable2Step, ReentrancyGuard, Pausable {
     uint24 public wethUsdgPoolFee = 100; // 0.01% deepest verified WETH/USDG pool on 4663
     uint16 public protocolFeeBps = 40; // 0.40%
     uint16 public creatorFeeShareBps = 2_500; // 25% of protocol fee
-    uint16 public cashOutSpreadBps = 150; // 1.50%
+    uint16 public cashOutSpreadBps = 400; // 4.00% anti-adverse-selection spread
     uint64 public maxQuoteAge = 3_600; // 1 hour
+
+    // v2 LP Drain & Adverse-Selection Guardrails
+    uint16 public maxTrancheUtilizationBps = 3_500; // 35.00% max LP backing per tranche
+    uint256 public maxSingleBuyUsdg = 50e6; // $50 USDG max per-tx buy cap
+    uint64 public cashOutCooldown = 900; // 15 minutes cooldown after buying before early cash-out
+    mapping(bytes32 => mapping(address => uint64)) public lastBuyTimestamp;
 
     // LP Liquidity Pool Accounting (isolated from writer collateral, exercise pools, and creator fees)
     uint256 public vaultBackingUsdg;
@@ -92,6 +102,10 @@ contract SlipsVault is Ownable2Step, ReentrancyGuard, Pausable {
     event SwapPoolFeeUpdated(uint24 oldFee, uint24 newFee);
     event FeeParamsUpdated(uint16 protocolFeeBps, uint16 creatorFeeShareBps, uint16 cashOutSpreadBps);
     event MaxQuoteAgeUpdated(uint64 oldMaxQuoteAge, uint64 newMaxQuoteAge);
+    event TrancheVaultEnabledUpdated(bytes32 indexed trancheId, bool enabled);
+    event MaxTrancheUtilizationBpsUpdated(uint16 oldBps, uint16 newBps);
+    event MaxSingleBuyUsdgUpdated(uint256 oldMax, uint256 newMax);
+    event CashOutCooldownUpdated(uint64 oldCooldown, uint64 newCooldown);
 
     event LiquidityDeposited(address indexed lp, uint256 usdgAmount, uint256 sharesMinted);
     event LiquidityWithdrawn(address indexed lp, uint256 sharesBurned, uint256 usdgOut);
@@ -105,7 +119,8 @@ contract SlipsVault is Ownable2Step, ReentrancyGuard, Pausable {
         bool isCall,
         uint256 strikeE8,
         uint64 expiry,
-        uint256 maxPayoutPerShareE6
+        uint256 maxPayoutPerShareE6,
+        bool vaultEnabled
     );
     event QuoteUpdated(bytes32 indexed trancheId, uint256 markPricePerSlipE8, uint256 spotPriceE8, uint64 updatedAt);
 
@@ -164,8 +179,14 @@ contract SlipsVault is Ownable2Step, ReentrancyGuard, Pausable {
     error InvalidPoolFee();
     error InvalidFeeParams();
     error InvalidMaxQuoteAge();
+    error InvalidTrancheUtilizationBps();
+    error InvalidCashOutCooldown();
     error TrancheAlreadyRegistered();
     error TrancheNotFound();
+    error TrancheVaultDisabled();
+    error TrancheUtilizationExceeded();
+    error OrderExceedsMaxBuy();
+    error CashOutCooldownActive();
     error TrancheAlreadySettled();
     error TrancheNotSettled();
     error TrancheExpired();
@@ -268,6 +289,36 @@ contract SlipsVault is Ownable2Step, ReentrancyGuard, Pausable {
         emit MaxQuoteAgeUpdated(oldAge, newMaxQuoteAge);
     }
 
+    function setTrancheVaultEnabled(bytes32 trancheId, bool enabled) external onlyOwner {
+        TrancheData storage t = _tranches[trancheId];
+        if (t.slipToken == address(0)) revert TrancheNotFound();
+        t.vaultEnabled = enabled;
+        emit TrancheVaultEnabledUpdated(trancheId, enabled);
+    }
+
+    function setMaxTrancheUtilizationBps(uint16 newBps) external onlyOwner {
+        if (newBps < MIN_TRANCHE_UTILIZATION_BPS || newBps > MAX_TRANCHE_UTILIZATION_BPS) {
+            revert InvalidTrancheUtilizationBps();
+        }
+        uint16 oldBps = maxTrancheUtilizationBps;
+        maxTrancheUtilizationBps = newBps;
+        emit MaxTrancheUtilizationBpsUpdated(oldBps, newBps);
+    }
+
+    function setMaxSingleBuyUsdg(uint256 newMaxSingleBuyUsdg) external onlyOwner {
+        if (newMaxSingleBuyUsdg == 0) revert ZeroAmount();
+        uint256 oldMax = maxSingleBuyUsdg;
+        maxSingleBuyUsdg = newMaxSingleBuyUsdg;
+        emit MaxSingleBuyUsdgUpdated(oldMax, newMaxSingleBuyUsdg);
+    }
+
+    function setCashOutCooldown(uint64 newCooldown) external onlyOwner {
+        if (newCooldown > MAX_CASHOUT_COOLDOWN) revert InvalidCashOutCooldown();
+        uint64 oldCooldown = cashOutCooldown;
+        cashOutCooldown = newCooldown;
+        emit CashOutCooldownUpdated(oldCooldown, newCooldown);
+    }
+
     function pause() external onlyOwner {
         _pause();
     }
@@ -291,7 +342,8 @@ contract SlipsVault is Ownable2Step, ReentrancyGuard, Pausable {
         uint64 expiry,
         uint256 maxPayoutPerShareE6,
         uint256 initialMarkPriceE8,
-        uint256 initialSpotE8
+        uint256 initialSpotE8,
+        bool vaultEnabled
     ) external onlyFactory {
         if (_tranches[trancheId].slipToken != address(0)) revert TrancheAlreadyRegistered();
         if (slipToken == address(0) || underlying == address(0) || creator == address(0)) revert ZeroAddress();
@@ -316,11 +368,21 @@ contract SlipsVault is Ownable2Step, ReentrancyGuard, Pausable {
             settled: false,
             settlementSpotE8: 0,
             payoutPerShareE6: 0,
-            exercisePoolUsdg: 0
+            exercisePoolUsdg: 0,
+            vaultEnabled: vaultEnabled
         });
 
         emit TrancheRegistered(
-            trancheId, slipToken, underlying, creator, symbol, isCall, strikeE8, expiry, maxPayoutPerShareE6
+            trancheId,
+            slipToken,
+            underlying,
+            creator,
+            symbol,
+            isCall,
+            strikeE8,
+            expiry,
+            maxPayoutPerShareE6,
+            vaultEnabled
         );
         emit QuoteUpdated(trancheId, initialMarkPriceE8, initialSpotE8, nowTs);
     }
@@ -405,6 +467,7 @@ contract SlipsVault is Ownable2Step, ReentrancyGuard, Pausable {
         returns (uint256 slipsOut)
     {
         if (usdgAmount == 0) revert ZeroAmount();
+        if (usdgAmount > maxSingleBuyUsdg) revert OrderExceedsMaxBuy();
         usdg.safeTransferFrom(msg.sender, address(this), usdgAmount);
         slipsOut = _executeBuy(trancheId, msg.sender, usdgAmount, minSlipsOut, false);
     }
@@ -421,6 +484,7 @@ contract SlipsVault is Ownable2Step, ReentrancyGuard, Pausable {
         // Validate tranche state before paying swap gas.
         TrancheData storage t = _tranches[trancheId];
         if (t.slipToken == address(0)) revert TrancheNotFound();
+        if (!t.vaultEnabled) revert TrancheVaultDisabled();
         if (t.settled) revert TrancheAlreadySettled();
         if (block.timestamp >= t.expiry) revert TrancheExpired();
         if (block.timestamp - t.quoteUpdatedAt > maxQuoteAge) revert StaleQuote();
@@ -445,6 +509,7 @@ contract SlipsVault is Ownable2Step, ReentrancyGuard, Pausable {
         if (routerAmountOut < minUsdgOut || usdgReceived < minUsdgOut || usdgReceived == 0) {
             revert SlippageExceeded();
         }
+        if (usdgReceived > maxSingleBuyUsdg) revert OrderExceedsMaxBuy();
 
         slipsOut = _executeBuy(trancheId, msg.sender, usdgReceived, minSlipsOut, true);
     }
@@ -498,9 +563,13 @@ contract SlipsVault is Ownable2Step, ReentrancyGuard, Pausable {
 
         TrancheData storage t = _tranches[trancheId];
         if (t.slipToken == address(0)) revert TrancheNotFound();
+        if (!t.vaultEnabled) revert TrancheVaultDisabled();
         if (t.settled) revert TrancheAlreadySettled();
         if (block.timestamp >= t.expiry) revert TrancheExpired();
         if (block.timestamp - t.quoteUpdatedAt > maxQuoteAge) revert StaleQuote();
+        if (block.timestamp < uint256(lastBuyTimestamp[trancheId][msg.sender]) + uint256(cashOutCooldown)) {
+            revert CashOutCooldownActive();
+        }
         if (slipAmount > t.vaultSoldSlips) revert ExceedsVaultSoldSlips();
 
         uint256 grossUsdg = Math.mulDiv(slipAmount, t.markPricePerSlipE8, 1e20);
@@ -643,6 +712,31 @@ contract SlipsVault is Ownable2Step, ReentrancyGuard, Pausable {
         return vaultBackingUsdg;
     }
 
+    /// @notice Returns the conservative maximum USDG order size currently buyable on `trancheId`
+    ///         respecting vault isolation, free LP solvency, per-tranche utilization cap, and `maxSingleBuyUsdg`.
+    function maxBuyableUsdg(bytes32 trancheId) external view returns (uint256) {
+        if (paused()) return 0;
+
+        TrancheData storage t = _tranches[trancheId];
+        if (
+            t.slipToken == address(0) || !t.vaultEnabled || t.settled || block.timestamp >= t.expiry
+                || t.quoteUpdatedAt > block.timestamp || block.timestamp - t.quoteUpdatedAt > maxQuoteAge
+                || t.markPricePerSlipE8 == 0 || vaultBackingUsdg == 0
+        ) {
+            return 0;
+        }
+
+        uint256 freeVault = vaultBackingUsdg > totalVaultReservedUsdg ? vaultBackingUsdg - totalVaultReservedUsdg : 0;
+        uint256 trancheCap = Math.mulDiv(vaultBackingUsdg, maxTrancheUtilizationBps, BPS_DENOMINATOR);
+        uint256 freeTranche = trancheCap > t.vaultReservedUsdg ? trancheCap - t.vaultReservedUsdg : 0;
+        uint256 usableReserve = Math.min(freeVault, freeTranche);
+        if (usableReserve == 0) return 0;
+
+        uint256 rawUsdg = Math.mulDiv(usableReserve, t.markPricePerSlipE8 * 10, t.maxPayoutPerShareE6);
+        uint256 safeUsdg = Math.mulDiv(rawUsdg, 9_950, BPS_DENOMINATOR);
+        return safeUsdg > maxSingleBuyUsdg ? maxSingleBuyUsdg : safeUsdg;
+    }
+
     function quoteBuySlips(bytes32 trancheId, uint256 usdgAmount, address buyer)
         external
         view
@@ -696,9 +790,11 @@ contract SlipsVault is Ownable2Step, ReentrancyGuard, Pausable {
     ) internal returns (uint256 slipsOut) {
         TrancheData storage t = _tranches[trancheId];
         if (t.slipToken == address(0)) revert TrancheNotFound();
+        if (!t.vaultEnabled) revert TrancheVaultDisabled();
         if (t.settled) revert TrancheAlreadySettled();
         if (block.timestamp >= t.expiry) revert TrancheExpired();
         if (block.timestamp - t.quoteUpdatedAt > maxQuoteAge) revert StaleQuote();
+        if (usdgAmount > maxSingleBuyUsdg) revert OrderExceedsMaxBuy();
 
         uint256 fee = _computeDiscountedFee(usdgAmount, buyer);
         uint256 netUsdg = usdgAmount - fee;
@@ -711,9 +807,13 @@ contract SlipsVault is Ownable2Step, ReentrancyGuard, Pausable {
         vaultBackingUsdg += netUsdg;
         if (totalVaultReservedUsdg + reserveNeeded > vaultBackingUsdg) revert InsufficientVaultSolvency();
 
+        uint256 trancheCapUsdg = Math.mulDiv(vaultBackingUsdg, maxTrancheUtilizationBps, BPS_DENOMINATOR);
+        if (t.vaultReservedUsdg + reserveNeeded > trancheCapUsdg) revert TrancheUtilizationExceeded();
+
         t.vaultReservedUsdg += reserveNeeded;
         totalVaultReservedUsdg += reserveNeeded;
         t.vaultSoldSlips += slipsOut;
+        lastBuyTimestamp[trancheId][buyer] = block.timestamp.toUint64();
 
         // Protected by nonReentrant on all public entry points (buySlips / buySlipsWithEth).
         // forge-lint: disable-next-line(reentrancy-events)

@@ -46,6 +46,18 @@ function formatUsdg(val: number): string {
   return `$${val.toFixed(6)}`;
 }
 
+function formatCompactTierTokens(val: number): string {
+  if (val >= 1_000_000) {
+    const m = val / 1_000_000;
+    return Number.isInteger(m) ? `${m}M` : `${m.toFixed(1)}M`;
+  }
+  if (val >= 1_000) {
+    const k = val / 1_000;
+    return Number.isInteger(k) ? `${k}K` : `${k.toFixed(1)}K`;
+  }
+  return val.toLocaleString("en-US");
+}
+
 export function StakeApp({
   initialChainStatus,
   initialVaultSnapshot,
@@ -63,8 +75,8 @@ export function StakeApp({
   const [userState, setUserState] = useState<UserProtocolState | null>(null);
 
   const [stakeTab, setStakeTab] = useState<"stake" | "unstake">("stake");
-  const [amountInput, setAmountInput] = useState<string>("10000");
-  const [lpInput, setLpInput] = useState<string>("5");
+  const [amountInput, setAmountInput] = useState<string>("1000000");
+  const [lpInput, setLpInput] = useState<string>("100");
 
   const [txPending, setTxPending] = useState(false);
   const [txStatus, setTxStatus] = useState<string | null>(null);
@@ -163,20 +175,38 @@ export function StakeApp({
       setCopiedKey(key);
       setTimeout(() => setCopiedKey(null), 1800);
     } catch {
-      // Clipboard blocked
+      // Copy unavailable
     }
   };
 
   const tokenBound = Boolean(snapshot?.stakingToken);
   const tiers = snapshot?.discountTiers ?? [
-    { minStakeTokens: 10_000, minStakeRaw: "10000000000000000000000", discountPct: 15 },
-    { minStakeTokens: 50_000, minStakeRaw: "50000000000000000000000", discountPct: 30 },
-    { minStakeTokens: 250_000, minStakeRaw: "250000000000000000000000", discountPct: 50 },
+    {
+      minStakeTokens: 1_000_000,
+      minStakeRaw: "1000000000000000000000000",
+      discountPct: 15,
+    },
+    {
+      minStakeTokens: 5_000_000,
+      minStakeRaw: "5000000000000000000000000",
+      discountPct: 30,
+    },
+    {
+      minStakeTokens: 10_000_000,
+      minStakeRaw: "10000000000000000000000000",
+      discountPct: 50,
+    },
   ];
 
   const activeDiscount = userState?.feeDiscountPct ?? 0;
   const baseFeePct = (snapshot?.protocolFeeBps ?? 40) / 100;
   const effectiveFeePct = baseFeePct * (1 - activeDiscount / 100);
+  const perTrancheCapPct = Math.round(
+    (snapshot?.maxTrancheUtilizationBps ?? 3500) / 100
+  );
+  const maxSingleBuyUsd = snapshot?.maxSingleBuyUsdg ?? 50;
+  const cashOutSpreadPct = (snapshot?.cashOutSpreadBps ?? 400) / 100;
+  const activeCanonicalCount = snapshot?.activeTrancheCount ?? 5;
 
   const runTx = async (
     label: string,
@@ -281,6 +311,12 @@ export function StakeApp({
               className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#111318] hover:text-[#7C69FF] font-semibold"
             >
               Desk
+            </Link>
+            <Link
+              href="/docs"
+              className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#111318] hover:text-[#7C69FF] font-semibold"
+            >
+              Docs
             </Link>
             <span className="hidden md:inline font-mono text-[11px] uppercase tracking-[0.12em] px-2 py-0.5 bg-[#B8F83B] border border-[#111318] font-semibold">
               STAKE &amp; YIELD
@@ -467,7 +503,7 @@ export function StakeApp({
                   <div className="px-4 py-3 border-b border-[#111318] bg-[#111318] text-[#FFFFFF] flex items-center justify-between">
                     <div>
                       <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#B8F83B]">
-                        ON-CHAIN AUTOMATIC DISCOUNTS · SLIPSVAULT
+                        ON-CHAIN AUTOMATIC DISCOUNTS · 1M / 5M / 10M LADDER
                       </div>
                       <h2 className="font-pixel text-[16px] uppercase mt-0.5">
                         Fee Discount Tiers (Max 50%)
@@ -497,8 +533,11 @@ export function StakeApp({
                             </span>
                             <div>
                               <div className="font-semibold text-[#111318]">
-                                ≥ {tier.minStakeTokens.toLocaleString("en-US")}{" "}
-                                Staked
+                                ≥ {formatCompactTierTokens(tier.minStakeTokens)}{" "}
+                                Staked{" "}
+                                <span className="font-normal text-[10.5px] text-[#525866]">
+                                  ({tier.minStakeTokens.toLocaleString("en-US")})
+                                </span>
                               </div>
                               <div className="text-[10.5px] text-[#525866]">
                                 Effective protocol fee: {eff.toFixed(2)}%
@@ -773,25 +812,106 @@ export function StakeApp({
                 </div>
 
                 {/* Live Vault LP Liquidity Yield Box (Active Day-1) */}
-                <div className="border-2 border-[#111318] bg-[#FFFFFF] p-4 space-y-3 shadow-[4px_4px_0px_#111318]">
-                  <div>
-                    <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#0E9F6E] font-semibold">
-                      LIVE TODAY · SLIPSVAULT LP POOL
+                <div className="border-2 border-[#111318] bg-[#FFFFFF] p-4 space-y-3.5 shadow-[4px_4px_0px_#111318]">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#0E9F6E] font-semibold">
+                        LIVE TODAY · SLIPSVAULT CANONICAL LP
+                      </div>
+                      <h3 className="font-pixel text-[16px] uppercase text-[#111318] mt-0.5">
+                        Vault LP Liquidity
+                      </h3>
                     </div>
-                    <h3 className="font-pixel text-[16px] uppercase text-[#111318] mt-0.5">
-                      Supply USDG Liquidity
-                    </h3>
-                    <p className="text-[12.5px] text-[#525866] mt-1">
-                      Deposit USDG into SlipsVault to underwrite Mode A retail
-                      option buys and capture option premiums + 1.50% early
-                      cash-out spreads.
-                    </p>
+                    <span className="px-2 py-0.5 border border-[#111318] bg-[#B8F83B] font-mono text-[10px] font-semibold uppercase text-[#111318]">
+                      {activeCanonicalCount} CANONICAL
+                    </span>
                   </div>
+
+                  <p className="text-[12.5px] text-[#525866] leading-relaxed">
+                    Deposit USDG into{" "}
+                    <code className="font-mono text-[11px] text-[#111318]">
+                      SlipsVault
+                    </code>{" "}
+                    to back canonical option buys and capture option premiums +{" "}
+                    {cashOutSpreadPct.toFixed(1)}% early cash-out spreads.
+                    Permissionless Mode B strikes never touch LP reserves.
+                  </p>
+
+                  {/* 6 Live Vault LP Metrics */}
+                  <div className="grid grid-cols-2 border border-[#111318] divide-x divide-y divide-[#111318] bg-[#F2F3F5] font-mono text-[11px]">
+                    <div className="p-2.5">
+                      <div className="text-[9px] uppercase text-[#525866]">
+                        Total Vault Backing
+                      </div>
+                      <div className="font-semibold text-[#111318] text-[13px] mt-0.5">
+                        {formatUsdg(snapshot?.vaultBackingUsdg ?? 0)}
+                      </div>
+                    </div>
+                    <div className="p-2.5">
+                      <div className="text-[9px] uppercase text-[#525866]">
+                        Available Free LP
+                      </div>
+                      <div className="font-semibold text-[#0E9F6E] text-[13px] mt-0.5">
+                        {formatUsdg(snapshot?.availableLiquidityUsdg ?? 0)}
+                      </div>
+                    </div>
+                    <div className="p-2.5">
+                      <div className="text-[9px] uppercase text-[#525866]">
+                        Reserved for Open Slips
+                      </div>
+                      <div className="font-semibold text-[#111318] text-[13px] mt-0.5">
+                        {formatUsdg(snapshot?.totalVaultReservedUsdg ?? 0)}
+                      </div>
+                    </div>
+                    <div className="p-2.5">
+                      <div className="text-[9px] uppercase text-[#525866]">
+                        Per-Tranche Cap
+                      </div>
+                      <div className="font-semibold text-[#7C69FF] text-[13px] mt-0.5">
+                        {perTrancheCapPct}% Max Util.
+                      </div>
+                    </div>
+                    <div className="p-2.5">
+                      <div className="text-[9px] uppercase text-[#525866]">
+                        Max Single Buy
+                      </div>
+                      <div className="font-semibold text-[#111318] text-[13px] mt-0.5">
+                        ${maxSingleBuyUsd.toFixed(0)} USDG
+                      </div>
+                    </div>
+                    <div className="p-2.5">
+                      <div className="text-[9px] uppercase text-[#525866]">
+                        Active Canonical Tranches
+                      </div>
+                      <div className="font-semibold text-[#111318] text-[13px] mt-0.5">
+                        {activeCanonicalCount} Live on 4663
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Quick-Snap USDG Deposit Presets */}
+                  <div className="grid grid-cols-4 gap-1.5 font-mono text-[10.5px] font-semibold">
+                    {["50", "100", "500", "1000"].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setLpInput(preset)}
+                        className={`py-1 border border-[#111318] cursor-pointer ${
+                          lpInput === preset
+                            ? "bg-[#111318] text-[#B8F83B]"
+                            : "bg-[#F2F3F5] hover:bg-[#B8F83B] text-[#111318]"
+                        }`}
+                      >
+                        ${Number(preset).toLocaleString("en-US")}
+                      </button>
+                    ))}
+                  </div>
+
                   <div className="flex gap-2">
                     <input
                       type="number"
-                      step="1"
-                      min="0.1"
+                      step="10"
+                      min="1"
                       value={lpInput}
                       onChange={(e) => setLpInput(e.target.value)}
                       className="flex-1 h-10 px-3 border border-[#111318] bg-[#F2F3F5] focus:bg-[#FFFFFF] font-mono text-[13.5px] font-semibold text-[#111318] focus:outline-none"
@@ -807,7 +927,9 @@ export function StakeApp({
                   </div>
                   {walletAddress && userState && (
                     <div className="font-mono text-[10.5px] text-[#525866] flex justify-between">
-                      <span>Wallet USDG: ${userState.usdgBalanceFormatted.toFixed(2)}</span>
+                      <span>
+                        Wallet USDG: ${userState.usdgBalanceFormatted.toFixed(2)}
+                      </span>
                       <span>
                         LP Shares:{" "}
                         {(Number(userState.lpSharesRaw) / 1e6).toFixed(4)}
@@ -843,6 +965,12 @@ export function StakeApp({
               className="px-2.5 py-1 border border-[#FFFFFF]/35 hover:border-[#B8F83B]"
             >
               /desk
+            </Link>
+            <Link
+              href="/docs"
+              className="px-2.5 py-1 border border-[#FFFFFF]/35 hover:border-[#B8F83B]"
+            >
+              /docs
             </Link>
             <a
               href="/api/proof.json"

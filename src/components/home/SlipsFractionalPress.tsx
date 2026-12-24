@@ -101,7 +101,7 @@ export function SlipsFractionalPress({
           ? `${activeSlip.expiryLabel} · K $${activeSlip.strike.toFixed(0)}`
           : "CHAIN ID 4663",
       detail:
-        "Cash out early directly against SlipsVault at any 4663 block, swap ERC-20 slips freely on Uniswap, or exercise in-the-money slips after expiry for exact USDG payout.",
+        "Trade and cash out early directly against SlipsVault at live keeper-synced quotes (4% spread, 15m cooldown), transfer ERC-20 slips freely or place optional single-sided V3 asks, or exercise ITM after expiry for locked USDG payout.",
     },
   ];
 

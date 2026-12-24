@@ -41,10 +41,10 @@ const MECHANIC_STEPS = [
   {
     num: "03",
     tag: "LIQUIDITY",
-    title: "Exit Early or LP 24/7",
-    desc: "Zero-tax ERC-20 slips trade freely across wallets and Uniswap pools, or cash out directly against SlipsVault before expiry at any Robinhood Chain 4663 block.",
-    formulaA: "CashOut = grossUSDG - spread(1.5%) - fee",
-    formulaB: "Creator Cut = 25% · Staking Yield = 75%",
+    title: "Exit Early or Transfer 24/7",
+    desc: "Primary buys & exits execute directly against SlipsVault at live keeper-synced quotes (4% spread, 15m cooldown). Hold zero-tax ERC-20 slips in any wallet or optionally list single-sided Uniswap V3 asks.",
+    formulaA: "CashOut = grossUSDG - spread(4.0%) - fee",
+    formulaB: "15m Cooldown · 25% Creator · 75% Stakers",
   },
   {
     num: "04",

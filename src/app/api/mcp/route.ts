@@ -107,10 +107,17 @@ const MCP_TOOLS = [
 
 export async function GET() {
   await connection();
+  let liveMarkets = null;
+  try {
+    liveMarkets = await slipsProtocolAdapter.getMarkets();
+  } catch {
+    liveMarkets = null;
+  }
+
   return NextResponse.json(
     {
       name: "slips-market-mcp",
-      version: "2.0.0",
+      version: "2.1.0",
       protocolVersion: MCP_PROTOCOL_VERSION,
       transport: "json-rpc-2.0-http-post",
       endpoint: "/api/mcp",
@@ -120,9 +127,50 @@ export async function GET() {
         slipsFactory: SLIPS_CONTRACTS.slipsFactory,
         slipsVault: SLIPS_CONTRACTS.slipsVault,
         slipsStaking: SLIPS_CONTRACTS.slipsStaking,
+        usdg: SLIPS_CONTRACTS.usdg,
+        weth: SLIPS_CONTRACTS.weth,
+        swapRouter02: SLIPS_CONTRACTS.swapRouter02,
       },
+      vaultGuardrails: liveMarkets?.vaultSnapshot
+        ? {
+            maxTrancheUtilizationBps:
+              liveMarkets.vaultSnapshot.maxTrancheUtilizationBps,
+            maxSingleBuyUsdg: liveMarkets.vaultSnapshot.maxSingleBuyUsdg,
+            cashOutSpreadBps: liveMarkets.vaultSnapshot.cashOutSpreadBps,
+            cashOutCooldownSec: liveMarkets.vaultSnapshot.cashOutCooldownSec,
+            maxQuoteAgeSec: liveMarkets.vaultSnapshot.maxQuoteAge,
+          }
+        : {
+            maxTrancheUtilizationBps: 3500,
+            maxSingleBuyUsdg: 50,
+            cashOutSpreadBps: 400,
+            cashOutCooldownSec: 900,
+            maxQuoteAgeSec: 3600,
+          },
+      onChainTranches:
+        liveMarkets?.onChainTranches.map((t) => ({
+          trancheId: t.trancheId,
+          symbol: t.symbol,
+          underlyingSymbol: t.underlyingSymbol,
+          slipToken: t.slipToken,
+          side: t.side,
+          strikeUsd: t.strikeUsd,
+          expiryTimestamp: t.expiryTimestamp,
+          markPricePerSlipUsd: t.markPricePerSlipUsd,
+          vaultEnabled: t.vaultEnabled,
+          maxBuyableUsdg: t.maxBuyableUsdg,
+          settled: t.settled,
+        })) ??
+        SLIPS_CONTRACTS.seededTranches.map((t) => ({
+          trancheId: t.trancheId,
+          symbol: t.symbol,
+          underlyingSymbol: t.underlyingSymbol,
+          slipToken: t.slipToken,
+          side: t.side,
+          vaultEnabled: true,
+        })),
       description:
-        "Slips Market live Robinhood Chain (4663) telemetry, deployed SlipsVault & OptionSlipERC20 tranches, Black-Scholes pricing, and SlipsFactory calldata encoder.",
+        "Slips Market live Robinhood Chain (4663) telemetry, hardened v2 SlipsVault & OptionSlipERC20 tranches, Black-Scholes pricing, and SlipsFactory calldata encoder.",
       tools: MCP_TOOLS,
     },
     {

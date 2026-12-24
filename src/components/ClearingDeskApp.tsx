@@ -134,7 +134,7 @@ export function ClearingDeskApp({
       ? String(defaultTranche.strike)
       : defaultMarket
         ? String(roundStrikeClean(defaultMarket.priceUsd * 1.05))
-        : "126"
+        : "142"
   );
   const [expiryDays, setExpiryDays] = useState<number>(
     defaultTranche?.expiryDays ?? 30
@@ -383,7 +383,7 @@ export function ClearingDeskApp({
       setCopiedKey(key);
       setTimeout(() => setCopiedKey(null), 1800);
     } catch {
-      // Clipboard blocked
+      // Copy unavailable
     }
   };
 
@@ -445,6 +445,12 @@ export function ClearingDeskApp({
               className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#111318] hover:text-[#7C69FF] font-semibold"
             >
               Stake
+            </Link>
+            <Link
+              href="/docs"
+              className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#111318] hover:text-[#7C69FF] font-semibold"
+            >
+              Docs
             </Link>
             <span className="hidden md:inline font-mono text-[11px] uppercase tracking-[0.12em] px-2 py-0.5 bg-[#B8F83B] border border-[#111318] font-semibold">
               CLEARING DESK
@@ -851,7 +857,64 @@ export function ClearingDeskApp({
                         ? `Buy / Trade ${matchedOnChainTranche.symbol} on 4663`
                         : "Deploy & Trade on Chain 4663"}
                     </button>
+
+                    {/* Staker Fee Discount Strip (1M / 5M / 10M) */}
+                    <div className="border border-[#111318] bg-[#F2F3F5] px-3 py-2 font-mono text-[10.5px] flex items-center justify-between gap-2">
+                      <span className="text-[#525866]">
+                        Staker Fees:{" "}
+                        <strong className="text-[#111318]">
+                          1M (15%) · 5M (30%) · 10M (50%)
+                        </strong>
+                      </span>
+                      <Link
+                        href="/stake"
+                        className="text-[#7C69FF] hover:text-[#111318] font-semibold underline shrink-0"
+                      >
+                        /stake
+                      </Link>
+                    </div>
                   </div>
+                </div>
+
+                {/* How Slips Trade Callout */}
+                <div className="mt-4 border border-[#111318] bg-[#FFFFFF] p-4 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[#7C69FF] font-semibold">
+                    <span>HOW SLIPS TRADE · DIRECT VAULT VS. GMGN</span>
+                    <Link
+                      href="/docs#tradability"
+                      className="underline text-[#111318]"
+                    >
+                      Full Guide →
+                    </Link>
+                  </div>
+                  <p className="text-[12px] text-[#525866] leading-relaxed">
+                    Primary execution runs directly on{" "}
+                    <strong className="text-[#111318]">
+                      Slips Market (SlipsVault)
+                    </strong>{" "}
+                    at live keeper-refreshed Black-Scholes quotes (
+                    {Math.round(
+                      (vaultSnapshot?.maxTrancheUtilizationBps ?? 3500) / 100
+                    )}
+                    % per-tranche cap · $
+                    {Math.round(vaultSnapshot?.maxSingleBuyUsdg ?? 50)} max
+                    order ·{" "}
+                    {((vaultSnapshot?.cashOutSpreadBps ?? 400) / 100).toFixed(0)}
+                    % exit spread ·{" "}
+                    {Math.round(
+                      (vaultSnapshot?.cashOutCooldownSec ?? 900) / 60
+                    )}
+                    m cooldown). Slips are standard ERC-20s — transfer freely,
+                    hold to expiry, or list{" "}
+                    <strong className="text-[#111318]">
+                      single-sided slip asks
+                    </strong>{" "}
+                    on Uniswap V3 (no USDG LP at risk) to surface on GMGN while{" "}
+                    <code className="font-mono text-[11px] text-[#111318]">
+                      SlipsVault
+                    </code>{" "}
+                    acts as the cash-out and expiry floor.
+                  </p>
                 </div>
               </div>
 
@@ -1115,6 +1178,12 @@ export function ClearingDeskApp({
               className="px-2.5 py-1 border border-[#FFFFFF]/35 hover:border-[#B8F83B]"
             >
               /stake
+            </Link>
+            <Link
+              href="/docs"
+              className="px-2.5 py-1 border border-[#FFFFFF]/35 hover:border-[#B8F83B]"
+            >
+              /docs
             </Link>
             <a
               href="/api/proof.json"

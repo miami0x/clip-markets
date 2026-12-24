@@ -12,7 +12,7 @@ const MATRIX_ROWS = [
     dimension: "Liquidity Model",
     otc: "Isolated bilateral P2P order slots waiting for single counterparties.",
     slips:
-      "Fungible ERC-20 tranches backed by live SlipsVault USDG liquidity + Uniswap pools.",
+      "Fungible ERC-20 tranches backed directly by live SlipsVault USDG liquidity at stock-linked quotes.",
   },
   {
     dimension: "Minimum Ticket Size",
@@ -29,7 +29,7 @@ const MATRIX_ROWS = [
     dimension: "DeFi Composability",
     otc: "Non-fungible desk order IDs trapped inside a closed clearing contract.",
     slips:
-      "Zero-tax ERC-20 transfers, Uniswap LP positions, routers, vaults, and wallets.",
+      "Zero-tax ERC-20 transfers, wallet custody, optional single-sided Uniswap V3 asks, and vault exercise floor.",
   },
   {
     dimension: "Exit Before Expiry",

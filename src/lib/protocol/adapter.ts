@@ -332,6 +332,44 @@ interface RawTrancheTuple {
   settlementSpotE8: bigint;
   payoutPerShareE6: bigint;
   exercisePoolUsdg: bigint;
+  vaultEnabled: boolean;
+}
+
+async function fetchWethUsdgPriceUsd(): Promise<number | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6_000);
+  try {
+    const res = await fetch(
+      `https://api.dexscreener.com/latest/dex/tokens/${SLIPS_CONTRACTS.weth}`,
+      {
+        signal: controller.signal,
+        headers: { accept: "application/json" },
+        cache: "no-store",
+      }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as DexScreenerSearchResponse;
+    const pairs = Array.isArray(data.pairs) ? data.pairs : [];
+    const rhPairs = pairs.filter((pair) => {
+      if (pair.chainId !== "robinhood") return false;
+      const baseSym = pair.baseToken?.symbol?.trim().toUpperCase();
+      if (baseSym !== "WETH" && baseSym !== "ETH") return false;
+      const priceNum = Number(pair.priceUsd);
+      return Number.isFinite(priceNum) && priceNum > 0;
+    });
+    if (rhPairs.length === 0) return null;
+    const usdgPairs = rhPairs.filter(
+      (p) => p.quoteToken?.symbol?.trim().toUpperCase() === "USDG"
+    );
+    const pool = usdgPairs.length > 0 ? usdgPairs : rhPairs;
+    pool.sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0));
+    const best = Number(pool[0]?.priceUsd);
+    return Number.isFinite(best) && best > 0 ? best : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function fetchLiveProtocolOnChain(
@@ -341,7 +379,7 @@ async function fetchLiveProtocolOnChain(
   vaultSnapshot: VaultProtocolSnapshot | null;
 }> {
   try {
-    const [trancheIds, vaultMulticall] = await Promise.all([
+    const [trancheIds, vaultMulticall, wethPriceUsd] = await Promise.all([
       publicClient.readContract({
         address: SLIPS_CONTRACTS.slipsFactory,
         abi: SLIPS_FACTORY_ABI,
@@ -406,6 +444,21 @@ async function fetchLiveProtocolOnChain(
             functionName: "wethUsdgPoolFee",
           },
           {
+            address: SLIPS_CONTRACTS.slipsVault,
+            abi: SLIPS_VAULT_ABI,
+            functionName: "maxTrancheUtilizationBps",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsVault,
+            abi: SLIPS_VAULT_ABI,
+            functionName: "maxSingleBuyUsdg",
+          },
+          {
+            address: SLIPS_CONTRACTS.slipsVault,
+            abi: SLIPS_VAULT_ABI,
+            functionName: "cashOutCooldown",
+          },
+          {
             address: SLIPS_CONTRACTS.slipsStaking,
             abi: SLIPS_STAKING_ABI,
             functionName: "stakingToken",
@@ -437,6 +490,7 @@ async function fetchLiveProtocolOnChain(
           },
         ],
       }),
+      fetchWethUsdgPriceUsd(),
     ]);
 
     const getBigInt = (idx: number): bigint =>
@@ -449,8 +503,8 @@ async function fetchLiveProtocolOnChain(
         : fallback;
 
     const rawStakingToken =
-      vaultMulticall[11]?.status === "success"
-        ? (vaultMulticall[11].result as `0x${string}`)
+      vaultMulticall[14]?.status === "success"
+        ? (vaultMulticall[14].result as `0x${string}`)
         : ZERO_ADDRESS;
 
     const stakingToken =
@@ -459,8 +513,8 @@ async function fetchLiveProtocolOnChain(
         : rawStakingToken;
 
     const rawTiers =
-      vaultMulticall[16]?.status === "success"
-        ? (vaultMulticall[16].result as ReadonlyArray<{
+      vaultMulticall[19]?.status === "success"
+        ? (vaultMulticall[19].result as ReadonlyArray<{
             minStake: bigint;
             discountPct: number;
           }>)
@@ -474,30 +528,59 @@ async function fetchLiveProtocolOnChain(
             discountPct: Number(t.discountPct),
           }))
         : [
-            { minStakeTokens: 10_000, minStakeRaw: "10000000000000000000000", discountPct: 15 },
-            { minStakeTokens: 50_000, minStakeRaw: "50000000000000000000000", discountPct: 30 },
-            { minStakeTokens: 250_000, minStakeRaw: "250000000000000000000000", discountPct: 50 },
+            {
+              minStakeTokens: 1_000_000,
+              minStakeRaw: "1000000000000000000000000",
+              discountPct: 15,
+            },
+            {
+              minStakeTokens: 5_000_000,
+              minStakeRaw: "5000000000000000000000000",
+              discountPct: 30,
+            },
+            {
+              minStakeTokens: 10_000_000,
+              minStakeRaw: "10000000000000000000000000",
+              discountPct: 50,
+            },
           ];
 
     const ids = Array.isArray(trancheIds) ? trancheIds : [];
     const onChainTranches: OnChainTranche[] = [];
 
     if (ids.length > 0) {
-      const trancheResults = await publicClient.multicall({
-        allowFailure: true,
-        contracts: ids.map((id) => ({
+      const trancheCalls = ids.flatMap((id) => [
+        {
           address: SLIPS_CONTRACTS.slipsVault,
           abi: SLIPS_VAULT_ABI,
           functionName: "getTranche" as const,
           args: [id] as const,
-        })),
+        },
+        {
+          address: SLIPS_CONTRACTS.slipsVault,
+          abi: SLIPS_VAULT_ABI,
+          functionName: "maxBuyableUsdg" as const,
+          args: [id] as const,
+        },
+      ]);
+
+      const trancheResults = await publicClient.multicall({
+        allowFailure: true,
+        contracts: trancheCalls,
       });
 
       const nowSec = Math.floor(Date.now() / 1000);
-      for (const res of trancheResults) {
-        if (res.status !== "success") continue;
+      for (let i = 0; i < ids.length; i++) {
+        const res = trancheResults[i * 2];
+        const maxBuyRes = trancheResults[i * 2 + 1];
+        if (!res || res.status !== "success") continue;
         const raw = res.result as unknown as RawTrancheTuple;
         if (!raw || raw.slipToken.toLowerCase() === ZERO_ADDRESS) continue;
+
+        const maxBuyableRaw =
+          maxBuyRes && maxBuyRes.status === "success"
+            ? (maxBuyRes.result as bigint)
+            : BigInt(0);
 
         const market = marketsByAddress.get(raw.underlying.toLowerCase());
         const underlyingSymbol =
@@ -555,6 +638,9 @@ async function fetchLiveProtocolOnChain(
           settlementSpotUsd: Number(raw.settlementSpotE8) / 1e8,
           payoutPerShareUsd: Number(raw.payoutPerShareE6) / 1e6,
           exercisePoolUsdg: Number(formatUnits(raw.exercisePoolUsdg, 6)),
+          vaultEnabled: Boolean(raw.vaultEnabled),
+          maxBuyableUsdg: Number(formatUnits(maxBuyableRaw, 6)),
+          maxBuyableUsdgRaw: maxBuyableRaw.toString(),
           ivPct,
           delta: bs.delta,
           breakeven:
@@ -566,7 +652,12 @@ async function fetchLiveProtocolOnChain(
       }
     }
 
-    const totalStakedRaw = getBigInt(12);
+    const totalStakedRaw = getBigInt(15);
+    const maxSingleBuyRaw =
+      vaultMulticall[12]?.status === "success"
+        ? (vaultMulticall[12].result as bigint)
+        : BigInt(50_000_000);
+
     const vaultSnapshot: VaultProtocolSnapshot = {
       vaultBackingUsdg: Number(formatUnits(getBigInt(0), 6)),
       availableLiquidityUsdg: Number(formatUnits(getBigInt(1), 6)),
@@ -576,16 +667,20 @@ async function fetchLiveProtocolOnChain(
       totalExercisePoolsUsdg: Number(formatUnits(getBigInt(5), 6)),
       protocolFeeBps: getNumber(6, 40),
       creatorFeeShareBps: getNumber(7, 2500),
-      cashOutSpreadBps: getNumber(8, 150),
+      cashOutSpreadBps: getNumber(8, 400),
+      maxTrancheUtilizationBps: getNumber(11, 3500),
+      maxSingleBuyUsdg: Number(formatUnits(maxSingleBuyRaw, 6)),
+      cashOutCooldownSec: getNumber(13, 900),
       maxQuoteAge: getNumber(9, 3600),
       wethUsdgPoolFee: getNumber(10, 100),
+      wethPriceUsd,
       activeTrancheCount: onChainTranches.length,
       stakingToken,
       totalStakedRaw: totalStakedRaw.toString(),
       totalStakedFormatted: Number(formatUnits(totalStakedRaw, 18)),
-      totalFeesDistributedUsdg: Number(formatUnits(getBigInt(13), 6)),
-      undistributedRewardsUsdg: Number(formatUnits(getBigInt(14), 6)),
-      dripDurationSec: getNumber(15, 7 * 86_400),
+      totalFeesDistributedUsdg: Number(formatUnits(getBigInt(16), 6)),
+      undistributedRewardsUsdg: Number(formatUnits(getBigInt(17), 6)),
+      dripDurationSec: getNumber(18, 7 * 86_400),
       discountTiers,
     };
 
@@ -615,6 +710,8 @@ function buildReferenceTranches(
       vaultSoldSlips: live.vaultSoldSlips,
       settled: live.settled,
       quoteUpdatedAt: live.quoteUpdatedAt,
+      vaultEnabled: live.vaultEnabled,
+      maxBuyableUsdg: live.maxBuyableUsdg,
       symbol: live.underlyingSymbol,
       underlyingAddress: live.underlying,
       side: live.side,
@@ -840,6 +937,14 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
     const payload: MarketsPayload = {
       chainId: ROBINHOOD_CHAIN_ID,
       executionMode: "live-onchain-4663",
+      contracts: {
+        slipsFactory: SLIPS_CONTRACTS.slipsFactory,
+        slipsVault: SLIPS_CONTRACTS.slipsVault,
+        slipsStaking: SLIPS_CONTRACTS.slipsStaking,
+        usdg: SLIPS_CONTRACTS.usdg,
+        weth: SLIPS_CONTRACTS.weth,
+        swapRouter02: SLIPS_CONTRACTS.swapRouter02,
+      },
       markets,
       unavailableSymbols,
       onChainTranches,

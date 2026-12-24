@@ -65,10 +65,12 @@ function SplitLandingFallback() {
           <span className="text-[#7C69FF]">SLIPS</span> MARKET.
         </div>
         <div className="py-16">
-          <h1 className="font-pixel uppercase text-[38px] leading-[1.06]">
-            TRADE STOCK
+          <h1 className="font-pixel uppercase text-[34px] leading-[1.06]">
+            MINT STOCK OPTIONS
             <br />
-            OPTIONS AS SLIPS.
+            AND TRADE THEM
+            <br />
+            AS SLIPS.
           </h1>
           <p className="mt-4 font-mono text-[12px] text-[#525866]">
             Syncing live Robinhood Chain (4663) stock markets…

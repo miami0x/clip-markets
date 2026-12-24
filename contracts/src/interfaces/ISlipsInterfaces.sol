@@ -23,8 +23,19 @@ interface ISlipsVault {
         uint64 expiry,
         uint256 maxPayoutPerShareE6,
         uint256 initialMarkPriceE8,
-        uint256 initialSpotE8
+        uint256 initialSpotE8,
+        bool vaultEnabled
     ) external;
+
+    function setTrancheVaultEnabled(bytes32 trancheId, bool enabled) external;
+    function setMaxTrancheUtilizationBps(uint16 newBps) external;
+    function setMaxSingleBuyUsdg(uint256 newMaxSingleBuyUsdg) external;
+    function setCashOutCooldown(uint64 newCooldown) external;
+    function maxBuyableUsdg(bytes32 trancheId) external view returns (uint256);
+    function lastBuyTimestamp(bytes32 trancheId, address buyer) external view returns (uint64);
+    function maxTrancheUtilizationBps() external view returns (uint16);
+    function maxSingleBuyUsdg() external view returns (uint256);
+    function cashOutCooldown() external view returns (uint64);
 }
 
 interface IWETH {

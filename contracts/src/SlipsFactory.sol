@@ -28,7 +28,8 @@ contract SlipsFactory is Ownable2Step {
         uint64 expiry,
         uint256 maxPayoutPerShareE6,
         uint256 initialMarkPriceE8,
-        uint256 initialSpotE8
+        uint256 initialSpotE8,
+        bool vaultEnabled
     );
 
     error ZeroAddress();
@@ -45,7 +46,34 @@ contract SlipsFactory is Ownable2Step {
         vault = ISlipsVault(vault_);
     }
 
-    /// @notice Permissionlessly creates a new option tranche, deploys its OptionSlipERC20, and registers it in SlipsVault.
+    /// @notice Owner-only creation of a canonical LP-backed option tranche (`vaultEnabled = true`).
+    function createCanonicalTranche(
+        string calldata name,
+        string calldata symbol,
+        address underlying,
+        bool isCall,
+        uint256 strikeE8,
+        uint64 expiry,
+        uint256 maxPayoutPerShareE6,
+        uint256 initialMarkPriceE8,
+        uint256 initialSpotE8
+    ) external onlyOwner returns (bytes32 trancheId, address slipToken) {
+        return _createTranche(
+            name,
+            symbol,
+            underlying,
+            isCall,
+            strikeE8,
+            expiry,
+            maxPayoutPerShareE6,
+            initialMarkPriceE8,
+            initialSpotE8,
+            true
+        );
+    }
+
+    /// @notice Permissionlessly creates a Mode B writer-collateralized tranche (`vaultEnabled = false`).
+    ///         Zero access to shared LP vault funds unless promoted via `SlipsVault.setTrancheVaultEnabled`.
     function createTranche(
         string calldata name,
         string calldata symbol,
@@ -57,6 +85,32 @@ contract SlipsFactory is Ownable2Step {
         uint256 initialMarkPriceE8,
         uint256 initialSpotE8
     ) external returns (bytes32 trancheId, address slipToken) {
+        return _createTranche(
+            name,
+            symbol,
+            underlying,
+            isCall,
+            strikeE8,
+            expiry,
+            maxPayoutPerShareE6,
+            initialMarkPriceE8,
+            initialSpotE8,
+            false
+        );
+    }
+
+    function _createTranche(
+        string calldata name,
+        string calldata symbol,
+        address underlying,
+        bool isCall,
+        uint256 strikeE8,
+        uint64 expiry,
+        uint256 maxPayoutPerShareE6,
+        uint256 initialMarkPriceE8,
+        uint256 initialSpotE8,
+        bool vaultEnabled
+    ) internal returns (bytes32 trancheId, address slipToken) {
         if (underlying == address(0)) revert ZeroAddress();
         if (bytes(name).length == 0 || bytes(symbol).length == 0) revert EmptyMetadata();
         if (expiry < block.timestamp + MIN_EXPIRY_LEAD_TIME) revert InvalidExpiry();
@@ -94,7 +148,8 @@ contract SlipsFactory is Ownable2Step {
             expiry,
             maxPayoutPerShareE6,
             initialMarkPriceE8,
-            initialSpotE8
+            initialSpotE8,
+            vaultEnabled
         );
 
         vault.registerTranche(
@@ -108,7 +163,8 @@ contract SlipsFactory is Ownable2Step {
             expiry,
             maxPayoutPerShareE6,
             initialMarkPriceE8,
-            initialSpotE8
+            initialSpotE8,
+            vaultEnabled
         );
     }
 

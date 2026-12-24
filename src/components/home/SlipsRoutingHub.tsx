@@ -40,7 +40,7 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
           ? {
               symbol: "NVDA",
               side: "call",
-              strike: nvdaTranche?.strike ?? 126,
+              strike: nvdaTranche?.strike ?? 142,
               expiryDays: 30,
               ivPct: nvdaTranche?.ivPct ?? 58,
               shares: 1,
@@ -169,7 +169,7 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Clipboard blocked
+      // Copy unavailable
     }
   };
 
@@ -235,19 +235,19 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
               <div className="border border-[#111318] bg-[#F2F3F5] p-3">
                 <div className="flex items-center gap-1.5 font-semibold text-[#111318]">
                   <span className="w-2 h-2 bg-[#111318]" />
-                  WALLETS
+                  DIRECT VAULT
                 </div>
                 <div className="text-[#525866] mt-1">
-                  1-click ETH &amp; USDG buys on 4663
+                  Primary execution on SlipsVault at live stock-linked quotes
                 </div>
               </div>
               <div className="border border-[#111318] bg-[#F2F3F5] p-3">
                 <div className="flex items-center gap-1.5 font-semibold text-[#7C69FF]">
                   <span className="w-2 h-2 bg-[#9482FF]" />
-                  SWAPROUTER02
+                  ETH ROUTE &amp; ERC-20
                 </div>
                 <div className="text-[#525866] mt-1">
-                  0.01% WETH/USDG auto-route + LP
+                  0.01% WETH/USDG swap-in + optional single-sided V3 asks
                 </div>
               </div>
               <div className="border border-[#111318] bg-[#B8F83B]/30 p-3">
@@ -259,6 +259,33 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
                   4 live keyless JSON-RPC tools
                 </div>
               </div>
+            </div>
+
+            {/* How Slips Trade Callout */}
+            <div className="border border-[#111318] bg-[#F2F3F5] p-4 space-y-2">
+              <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#7C69FF] font-semibold">
+                HOW SLIPS TRADE · SLIPS MARKET VS. GMGN / UNISWAP
+              </div>
+              <p className="text-[12.5px] text-[#111318] leading-relaxed">
+                <strong>Primary execution is directly on Slips Market</strong>{" "}
+                (<code className="font-mono text-[11px]">SlipsVault</code>) at
+                live stock-linked Black-Scholes pricing refreshed by the
+                on-chain keeper — avoiding stale DEX pool arbitrage and OTM
+                expiry bleed.
+              </p>
+              <p className="text-[12px] text-[#525866] leading-relaxed">
+                Slips live in your wallet as standard ERC-20s: transfer freely,
+                hold to expiry, or list{" "}
+                <strong className="text-[#111318]">
+                  single-sided slip asks
+                </strong>{" "}
+                on Uniswap V3 (zero USDG LP at risk) to surface on aggregators
+                like GMGN while{" "}
+                <code className="font-mono text-[11px] text-[#111318]">
+                  SlipsVault
+                </code>{" "}
+                guarantees the cash-out and expiry floor.
+              </p>
             </div>
           </div>
 

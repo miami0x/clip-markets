@@ -99,7 +99,7 @@ export function SlipsSlipAnatomy({
 
   const bracket = LAYER_BRACKETS[activeLayer] ?? LAYER_BRACKETS[0];
   const sym = activeSlip?.symbol ?? "NVDA";
-  const ticker = activeSlip?.slipTicker ?? "cNVDA-126C";
+  const ticker = activeSlip?.slipTicker ?? "cNVDA-142C";
   const spotStr = activeSlip ? `$${activeSlip.spotUsd.toFixed(2)}` : "N/A";
   const strikeStr = activeSlip ? `$${activeSlip.strike.toFixed(2)}` : "N/A";
   const fairSlipStr = activeSlip
@@ -114,7 +114,7 @@ export function SlipsSlipAnatomy({
       num: "01",
       tag: "ERC-20 SHELL",
       title: "Zero-Tax Standard Token Wrapper",
-      desc: `Every minted slip (${ticker}) conforms strictly to OpenZeppelin ERC-20 with zero transfer tax and zero hooks. Hold it in MetaMask, Rabby, or Robinhood Wallet, LP on Uniswap, or route through any EVM aggregator on Chain 4663.`,
+      desc: `Every minted slip (${ticker}) conforms strictly to OpenZeppelin ERC-20 with zero transfer tax and zero hooks. Trade directly on SlipsVault, custody in MetaMask, Rabby, or Robinhood Wallet, or list optional single-sided Uniswap V3 asks while SlipsVault guarantees the cash-out floor.`,
       readout: (
         <div className="mt-3 flex flex-wrap items-center gap-2 font-mono text-[11px]">
           <span className="px-2 py-0.5 bg-[#111318] text-[#B8F83B] font-semibold">

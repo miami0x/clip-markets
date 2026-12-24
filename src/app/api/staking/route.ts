@@ -9,10 +9,11 @@ import {
 export async function GET() {
   await connection();
   try {
-    const [chainStatus, vaultSnapshot] = await Promise.all([
+    const [chainStatus, marketsPayload] = await Promise.all([
       slipsProtocolAdapter.getChainStatus(),
-      slipsProtocolAdapter.getVaultSnapshot(),
+      slipsProtocolAdapter.getMarkets(),
     ]);
+    const vaultSnapshot = marketsPayload.vaultSnapshot;
 
     return NextResponse.json(
       {
@@ -23,7 +24,32 @@ export async function GET() {
           slipsVault: SLIPS_CONTRACTS.slipsVault,
           slipsFactory: SLIPS_CONTRACTS.slipsFactory,
           usdg: SLIPS_CONTRACTS.usdg,
+          weth: SLIPS_CONTRACTS.weth,
+          swapRouter02: SLIPS_CONTRACTS.swapRouter02,
         },
+        vaultGuardrails: vaultSnapshot
+          ? {
+              maxTrancheUtilizationBps: vaultSnapshot.maxTrancheUtilizationBps,
+              maxSingleBuyUsdg: vaultSnapshot.maxSingleBuyUsdg,
+              cashOutSpreadBps: vaultSnapshot.cashOutSpreadBps,
+              cashOutCooldownSec: vaultSnapshot.cashOutCooldownSec,
+              maxQuoteAgeSec: vaultSnapshot.maxQuoteAge,
+            }
+          : null,
+        onChainTranches: marketsPayload.onChainTranches.map((t) => ({
+          trancheId: t.trancheId,
+          symbol: t.symbol,
+          underlyingSymbol: t.underlyingSymbol,
+          slipToken: t.slipToken,
+          side: t.side,
+          strikeUsd: t.strikeUsd,
+          expiryTimestamp: t.expiryTimestamp,
+          markPricePerSlipUsd: t.markPricePerSlipUsd,
+          vaultEnabled: t.vaultEnabled,
+          maxBuyableUsdg: t.maxBuyableUsdg,
+          vaultReservedUsdg: t.vaultReservedUsdg,
+          settled: t.settled,
+        })),
         chainStatus,
         vaultSnapshot,
         fetchedAt: new Date().toISOString(),

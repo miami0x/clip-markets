@@ -366,6 +366,70 @@ export async function fetchUserProtocolState(
   };
 }
 
+export async function fetchMaxBuyableUsdg(
+  trancheId: `0x${string}`
+): Promise<{ raw: bigint; formatted: number }> {
+  const raw = await readClient.readContract({
+    address: SLIPS_CONTRACTS.slipsVault,
+    abi: SLIPS_VAULT_ABI,
+    functionName: "maxBuyableUsdg",
+    args: [trancheId],
+  });
+  return {
+    raw,
+    formatted: Number(formatUnits(raw, 6)),
+  };
+}
+
+export async function fetchUserLastBuyTimestamp(
+  trancheId: `0x${string}`,
+  userAddress: `0x${string}`
+): Promise<number> {
+  const ts = await readClient.readContract({
+    address: SLIPS_CONTRACTS.slipsVault,
+    abi: SLIPS_VAULT_ABI,
+    functionName: "lastBuyTimestamp",
+    args: [trancheId, userAddress],
+  });
+  return Number(ts);
+}
+
+export async function fetchLiveWethPriceUsd(): Promise<number | null> {
+  try {
+    const res = await fetch(
+      `https://api.dexscreener.com/latest/dex/tokens/${SLIPS_CONTRACTS.weth}`,
+      { headers: { accept: "application/json" }, cache: "no-store" }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      pairs?: Array<{
+        chainId?: string;
+        baseToken?: { symbol?: string };
+        quoteToken?: { symbol?: string };
+        priceUsd?: string;
+        liquidity?: { usd?: number };
+      }>;
+    };
+    const pairs = Array.isArray(data.pairs) ? data.pairs : [];
+    const rhPairs = pairs.filter((pair) => {
+      if (pair.chainId !== "robinhood") return false;
+      const base = pair.baseToken?.symbol?.trim().toUpperCase();
+      const price = Number(pair.priceUsd);
+      return (base === "WETH" || base === "ETH") && Number.isFinite(price) && price > 0;
+    });
+    if (rhPairs.length === 0) return null;
+    const usdgPairs = rhPairs.filter(
+      (p) => p.quoteToken?.symbol?.trim().toUpperCase() === "USDG"
+    );
+    const pool = usdgPairs.length > 0 ? usdgPairs : rhPairs;
+    pool.sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0));
+    const best = Number(pool[0]?.priceUsd);
+    return Number.isFinite(best) && best > 0 ? best : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function quoteOnChainBuy(
   trancheId: `0x${string}`,
   usdgAmount6: bigint,

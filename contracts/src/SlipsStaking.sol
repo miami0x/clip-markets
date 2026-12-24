@@ -80,9 +80,9 @@ contract SlipsStaking is Ownable2Step, ReentrancyGuard, Pausable {
         usdg = IERC20(usdg_);
 
         // Default discount tiers (capped at 50% max).
-        _discountTiers.push(DiscountTier({minStake: 10_000e18, discountPct: 15}));
-        _discountTiers.push(DiscountTier({minStake: 50_000e18, discountPct: 30}));
-        _discountTiers.push(DiscountTier({minStake: 250_000e18, discountPct: 50}));
+        _discountTiers.push(DiscountTier({minStake: 1_000_000e18, discountPct: 15}));
+        _discountTiers.push(DiscountTier({minStake: 5_000_000e18, discountPct: 30}));
+        _discountTiers.push(DiscountTier({minStake: 10_000_000e18, discountPct: 50}));
     }
 
     // -------------------------------------------------------------------------

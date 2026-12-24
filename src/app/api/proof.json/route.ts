@@ -56,6 +56,17 @@ export async function GET() {
           },
         },
         vaultSnapshot: marketsPayload.vaultSnapshot,
+        vaultGuardrails: marketsPayload.vaultSnapshot
+          ? {
+              maxTrancheUtilizationBps:
+                marketsPayload.vaultSnapshot.maxTrancheUtilizationBps,
+              maxSingleBuyUsdg: marketsPayload.vaultSnapshot.maxSingleBuyUsdg,
+              cashOutSpreadBps: marketsPayload.vaultSnapshot.cashOutSpreadBps,
+              cashOutCooldownSec:
+                marketsPayload.vaultSnapshot.cashOutCooldownSec,
+              maxQuoteAgeSec: marketsPayload.vaultSnapshot.maxQuoteAge,
+            }
+          : null,
         onChainTranches: marketsPayload.onChainTranches.map((t) => ({
           trancheId: t.trancheId,
           symbol: t.symbol,
@@ -67,7 +78,10 @@ export async function GET() {
           expiryTimestamp: t.expiryTimestamp,
           maxPayoutPerShareUsd: t.maxPayoutPerShareUsd,
           markPricePerSlipUsd: t.markPricePerSlipUsd,
+          vaultEnabled: t.vaultEnabled,
+          maxBuyableUsdg: t.maxBuyableUsdg,
           vaultSoldSlips: t.vaultSoldSlips,
+          vaultReservedUsdg: t.vaultReservedUsdg,
           settled: t.settled,
           blockscoutTokenUrl: t.blockscoutTokenUrl,
         })),

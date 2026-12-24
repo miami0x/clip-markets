@@ -105,6 +105,9 @@ export interface OnChainTranche {
   settlementSpotUsd: number;
   payoutPerShareUsd: number;
   exercisePoolUsdg: number;
+  vaultEnabled: boolean;
+  maxBuyableUsdg: number;
+  maxBuyableUsdgRaw: string;
   ivPct: number;
   delta: number;
   breakeven: number;
@@ -127,8 +130,12 @@ export interface VaultProtocolSnapshot {
   protocolFeeBps: number;
   creatorFeeShareBps: number;
   cashOutSpreadBps: number;
+  maxTrancheUtilizationBps: number;
+  maxSingleBuyUsdg: number;
+  cashOutCooldownSec: number;
   maxQuoteAge: number;
   wethUsdgPoolFee: number;
+  wethPriceUsd: number | null;
   activeTrancheCount: number;
   stakingToken: `0x${string}` | null;
   totalStakedRaw: string;
@@ -148,6 +155,8 @@ export interface ReferenceTranche {
   vaultSoldSlips?: number;
   settled?: boolean;
   quoteUpdatedAt?: number;
+  vaultEnabled?: boolean;
+  maxBuyableUsdg?: number;
   symbol: string;
   underlyingAddress: `0x${string}`;
   side: OptionSide;
@@ -230,6 +239,14 @@ export interface ChainStatus {
 export interface MarketsPayload {
   chainId: 4663;
   executionMode: "live-onchain-4663";
+  contracts: {
+    slipsFactory: `0x${string}`;
+    slipsVault: `0x${string}`;
+    slipsStaking: `0x${string}`;
+    usdg: `0x${string}`;
+    weth: `0x${string}`;
+    swapRouter02: `0x${string}`;
+  };
   markets: UnderlyingMarket[];
   unavailableSymbols: string[];
   onChainTranches: OnChainTranche[];

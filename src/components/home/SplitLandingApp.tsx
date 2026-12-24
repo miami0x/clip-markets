@@ -257,7 +257,7 @@ export function SplitLandingApp({
       setCopiedKey(key);
       setTimeout(() => setCopiedKey(null), 1800);
     } catch {
-      // Clipboard blocked
+      // Copy unavailable
     }
   };
 
@@ -266,7 +266,7 @@ export function SplitLandingApp({
       symbol: activeSlip?.symbol ?? "NVDA",
       spotUsd: activeSlip?.spotUsd ?? 0,
       side: activeSlip?.side ?? ("call" as const),
-      strike: activeSlip?.strike ?? 126,
+      strike: activeSlip?.strike ?? 142,
       expiryDays: activeSlip?.expiryDays ?? 30,
       ivPct: activeSlip?.ivPct ?? 58,
       shares: activeSlip?.shares ?? 1,
@@ -349,6 +349,12 @@ export function SplitLandingApp({
               >
                 Stake
               </Link>
+              <Link
+                href="/docs"
+                className="text-[#111318] hover:text-[#7C69FF] font-semibold transition-colors"
+              >
+                Docs
+              </Link>
               <a
                 href="#press"
                 className="hidden sm:inline text-[#525866] hover:text-[#111318] transition-colors"
@@ -363,7 +369,7 @@ export function SplitLandingApp({
               </a>
               <a
                 href="#routing"
-                className="text-[#525866] hover:text-[#111318] transition-colors"
+                className="hidden sm:inline text-[#525866] hover:text-[#111318] transition-colors"
               >
                 MCP
               </a>
@@ -389,17 +395,16 @@ export function SplitLandingApp({
               as="h1"
               onMount
               speed={16}
-              text={"TRADE STOCK\nOPTIONS AS SLIPS."}
-              className="font-pixel uppercase text-[#111318] leading-[1.06] tracking-[-0.02em] text-[clamp(2.1rem,3.6vw,3.55rem)]"
+              text={"MINT STOCK OPTIONS\nAND TRADE THEM\nAS SLIPS."}
+              className="font-pixel uppercase text-[#111318] leading-[1.06] tracking-[-0.02em] text-[clamp(1.85rem,3.1vw,3.15rem)]"
             />
 
-            <p className="font-mono text-[13px] sm:text-[13.5px] leading-[1.6] text-[#111318] max-w-[590px]">
+            <p className="font-mono text-[13px] sm:text-[13.5px] leading-[1.6] text-[#111318] max-w-[600px]">
               <span className="text-[#7C69FF] font-semibold">
-                Live ERC-20 fractional stock option slips on Robinhood Chain
-                (4663).
+                Fractional ERC-20 stock option slips on Robinhood Chain (4663).
               </span>{" "}
-              Buy NVDA, TSLA, and MSTR calls &amp; puts at 1,000 slips per share
-              in 1 click with ETH or USDG, or earn real USDG staking yield.
+              1 share minted into 1,000 slips. Turn stock options into normal
+              tokens you can trade anytime and stake for real USDG yield.
             </p>
 
             {/* Action Row */}
@@ -615,7 +620,7 @@ export function SplitLandingApp({
             </div>
             <div className="border-l border-[#FFFFFF]/55 pl-3">
               <div className="font-pixel text-[20px] sm:text-[24px] leading-none text-[#B8F83B]">
-                {onChainTranches.length || 3}
+                {onChainTranches.length || 5}
               </div>
               <div className="font-mono text-[9.5px] sm:text-[10px] uppercase tracking-[0.08em] text-[#FFFFFF] mt-1">
                 ACTIVE TRANCHES
@@ -822,6 +827,40 @@ export function SplitLandingApp({
                     </div>
                   </div>
                 </div>
+
+                {/* Live v2 Security Guardrails Strip */}
+                <div className="mt-3.5 border border-[#111318] bg-[#F2F3F5] p-3 space-y-2 font-mono">
+                  <div className="text-[9.5px] uppercase tracking-[0.12em] text-[#7C69FF] font-semibold">
+                    LIVE ON-CHAIN VAULT GUARDRAILS (v2)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 text-[10px] font-semibold text-[#111318]">
+                    <span className="px-2 py-0.5 border border-[#111318] bg-[#FFFFFF]">
+                      {Math.round(
+                        (vaultSnapshot?.maxTrancheUtilizationBps ?? 3500) / 100
+                      )}
+                      % per-tranche LP cap
+                    </span>
+                    <span className="px-2 py-0.5 border border-[#111318] bg-[#FFFFFF]">
+                      ${Math.round(vaultSnapshot?.maxSingleBuyUsdg ?? 50)} max
+                      order
+                    </span>
+                    <span className="px-2 py-0.5 border border-[#111318] bg-[#FFFFFF]">
+                      {(
+                        (vaultSnapshot?.cashOutSpreadBps ?? 400) / 100
+                      ).toFixed(0)}
+                      % exit spread
+                    </span>
+                    <span className="px-2 py-0.5 border border-[#111318] bg-[#FFFFFF]">
+                      {Math.round(
+                        (vaultSnapshot?.cashOutCooldownSec ?? 900) / 60
+                      )}
+                      m exit cooldown
+                    </span>
+                    <span className="px-2 py-0.5 border border-[#111318] bg-[#B8F83B]">
+                      Canonical LP isolation
+                    </span>
+                  </div>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -831,6 +870,12 @@ export function SplitLandingApp({
                 >
                   Inspect Staking Yield
                   <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                </Link>
+                <Link
+                  href="/docs"
+                  className="inline-flex items-center gap-1 px-3.5 py-2 border border-[#111318] bg-[#FFFFFF] hover:bg-[#F2F3F5] font-mono text-[11px] font-semibold uppercase text-[#111318]"
+                >
+                  Read /docs
                 </Link>
                 <button
                   type="button"
@@ -1026,6 +1071,13 @@ export function SplitLandingApp({
                   <Terminal className="w-3 h-3" strokeWidth={1.75} />
                   /api/mcp (JSON-RPC)
                 </a>
+                <Link
+                  href="/docs"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 border border-[#FFFFFF]/40 hover:border-[#B8F83B] text-[#FFFFFF]"
+                >
+                  /docs
+                  <ArrowUpRight className="w-3 h-3" strokeWidth={1.75} />
+                </Link>
                 <Link
                   href="/stake"
                   className="inline-flex items-center gap-1 px-3 py-1.5 border border-[#FFFFFF]/40 hover:border-[#B8F83B] text-[#FFFFFF]"
