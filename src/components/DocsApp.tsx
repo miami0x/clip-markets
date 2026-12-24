@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
-  ArrowRight,
   ArrowUpRight,
   BookOpen,
   Check,
@@ -13,11 +12,19 @@ import {
   Terminal,
 } from "lucide-react";
 import { SLIPS_CONTRACTS } from "@/lib/contracts/abis";
+import { SLIPS_GITHUB_URL } from "@/lib/siteConfig";
 import type { ChainStatus, MarketsPayload } from "@/lib/protocol/types";
 import {
+  connectRobinhoodWallet,
+  disconnectRobinhoodWallet,
+  formatWalletError,
+  getEthereumProvider,
+  restoreConnectedWallet,
   ROBINHOOD_EXPLORER_PUBLIC,
   truncateAddress,
 } from "@/lib/wallet/robinhoodWallet";
+import { TopbarSocialCluster } from "@/components/TopbarSocialCluster";
+import { WalletConnectControl } from "@/components/WalletConnectControl";
 
 interface DocsAppProps {
   initialChainStatus: ChainStatus | null;
@@ -35,6 +42,64 @@ const TOC_ITEMS = [
 
 export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [walletAddress, setWalletAddress] = useState<`0x${string}` | null>(null);
+  const [walletName, setWalletName] = useState<string | null>(null);
+  const [walletConnecting, setWalletConnecting] = useState(false);
+  const [walletNotice, setWalletNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void restoreConnectedWallet().then((restored) => {
+      if (!cancelled && restored) {
+        setWalletAddress(restored.address);
+        setWalletName(restored.walletName);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const provider = getEthereumProvider();
+    if (!provider?.on) return;
+    const onAccountsChanged = (accounts: unknown) => {
+      const list = Array.isArray(accounts) ? accounts : [];
+      const next = list[0] ? (String(list[0]) as `0x${string}`) : null;
+      setWalletAddress(next);
+      if (!next) setWalletName(null);
+    };
+    provider.on("accountsChanged", onAccountsChanged);
+    return () => {
+      provider.removeListener?.("accountsChanged", onAccountsChanged);
+    };
+  }, [walletAddress]);
+
+  const handleConnectWallet = useCallback(
+    async (preferredRdns?: string): Promise<`0x${string}` | null> => {
+      setWalletNotice(null);
+      setWalletConnecting(true);
+      try {
+        const res = await connectRobinhoodWallet(preferredRdns);
+        setWalletAddress(res.address);
+        setWalletName(res.walletName);
+        return res.address;
+      } catch (err) {
+        setWalletNotice(formatWalletError(err));
+        return null;
+      } finally {
+        setWalletConnecting(false);
+      }
+    },
+    []
+  );
+
+  const handleDisconnectWallet = useCallback(() => {
+    disconnectRobinhoodWallet();
+    setWalletAddress(null);
+    setWalletName(null);
+    setWalletNotice(null);
+  }, []);
 
   const vaultSnapshot = initialMarkets?.vaultSnapshot ?? null;
   const onChainTranches = initialMarkets?.onChainTranches ?? [];
@@ -167,13 +232,13 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             {initialChainStatus && (
               <a
                 href={`${initialChainStatus.explorerBaseUrl}/block/${initialChainStatus.blockNumber}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#111318] bg-[#F2F3F5] hover:border-[#7C69FF] font-mono text-[11px] text-[#111318]"
+                className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#111318] bg-[#F2F3F5] hover:border-[#7C69FF] font-mono text-[11px] text-[#111318]"
               >
                 <span className="w-2 h-2 bg-[#0E9F6E]" />
                 <span>
@@ -182,15 +247,33 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                 </span>
               </a>
             )}
-            <Link
-              href="/desk"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#111318] hover:bg-[#7C69FF] text-[#FFFFFF] font-mono text-[11px] font-semibold uppercase transition-colors"
-            >
-              Open Desk
-              <ArrowRight className="w-3.5 h-3.5" strokeWidth={2} />
-            </Link>
+            <TopbarSocialCluster variant="header" />
+            <WalletConnectControl
+              walletAddress={walletAddress}
+              walletName={walletName}
+              connecting={walletConnecting}
+              onConnect={handleConnectWallet}
+              onDisconnect={handleDisconnectWallet}
+              connectLabel="Connect 4663"
+              variant="header"
+            />
           </div>
         </div>
+
+        {walletNotice && (
+          <div className="border-t border-[#111318] bg-[#FCECEC] px-4 py-1.5">
+            <div className="max-w-[1320px] mx-auto flex items-center justify-between gap-2 font-mono text-[11px] text-[#D93838]">
+              <span>{walletNotice}</span>
+              <button
+                type="button"
+                onClick={() => setWalletNotice(null)}
+                className="underline cursor-pointer shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Periwinkle Hero Header */}
@@ -1073,6 +1156,14 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={SLIPS_GITHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-2.5 py-1 border border-[#FFFFFF]/35 hover:border-[#B8F83B]"
+            >
+              GitHub
+            </a>
             <Link
               href="/desk"
               className="px-2.5 py-1 border border-[#FFFFFF]/35 hover:border-[#B8F83B]"

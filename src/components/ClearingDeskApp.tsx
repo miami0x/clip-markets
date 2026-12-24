@@ -31,6 +31,8 @@ import {
   getEthereumProvider,
   restoreConnectedWallet,
 } from "@/lib/wallet/robinhoodWallet";
+import { SLIPS_GITHUB_URL } from "@/lib/siteConfig";
+import { TopbarSocialCluster } from "@/components/TopbarSocialCluster";
 import { WalletConnectControl } from "@/components/WalletConnectControl";
 import { SlipsTradeDrawer } from "@/components/SlipsTradeDrawer";
 import { PayoffChart } from "@/components/PayoffChart";
@@ -484,13 +486,13 @@ export function ClearingDeskApp({
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             {chainStatus ? (
               <a
                 href={`${chainStatus.explorerBaseUrl}/block/${chainStatus.blockNumber}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#111318] bg-[#F2F3F5] hover:border-[#7C69FF] font-mono text-[11px] text-[#111318]"
+                className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#111318] bg-[#F2F3F5] hover:border-[#7C69FF] font-mono text-[11px] text-[#111318]"
               >
                 <span className="w-2 h-2 bg-[#0E9F6E]" />
                 <span>
@@ -499,11 +501,13 @@ export function ClearingDeskApp({
                 </span>
               </a>
             ) : (
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#111318] bg-[#F2F3F5] font-mono text-[11px] text-[#525866]">
+              <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#111318] bg-[#F2F3F5] font-mono text-[11px] text-[#525866]">
                 <span className="w-2 h-2 bg-[#D93838]" />
                 {chainError ? "4663 · unavailable" : "4663 · syncing"}
               </span>
             )}
+
+            <TopbarSocialCluster variant="header" />
 
             <WalletConnectControl
               walletAddress={walletAddress}
@@ -1195,6 +1199,14 @@ export function ClearingDeskApp({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={SLIPS_GITHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-2.5 py-1 border border-[#FFFFFF]/35 hover:border-[#B8F83B]"
+            >
+              GitHub
+            </a>
             <Link
               href="/stake"
               className="px-2.5 py-1 border border-[#FFFFFF]/35 hover:border-[#B8F83B]"
