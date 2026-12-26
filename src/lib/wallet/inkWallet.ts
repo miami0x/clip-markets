@@ -560,6 +560,24 @@ export function formatWalletError(err: unknown): string {
       if (lower.includes("user rejected") || lower.includes("user denied")) {
         return "Transaction cancelled in wallet.";
       }
+      if (lower.includes("tranchevaultdisabled")) {
+        return "Early vault cash-out is disabled on custom Mode B tranches — wait for expiry settlement to exercise or reclaim collateral.";
+      }
+      if (lower.includes("tranchenotsettled")) {
+        return "Tranche has not been settled yet — wait for the keeper to settle after expiry.";
+      }
+      if (lower.includes("nothingtoexercise")) {
+        return "Nothing to exercise — final settlement payout is $0.00 (OTM).";
+      }
+      if (lower.includes("nothingtoreclaim")) {
+        return "No locked writer collateral remaining to reclaim on this tranche.";
+      }
+      if (lower.includes("cashoutcooldownactive")) {
+        return "Early cash-out cooldown is still active for your wallet.";
+      }
+      if (lower.includes("exceedsvaultsoldslips")) {
+        return "Cash-out amount exceeds vault-sold slip inventory (writer-minted slips settle at expiry).";
+      }
       return msg.length > 180 ? `${msg.slice(0, 177)}...` : msg;
     }
   }
@@ -1251,6 +1269,94 @@ export async function fetchUserLastBuyTimestamp(
   return Number(ts);
 }
 
+export interface TrancheWalletSnapshot {
+  trancheId: `0x${string}`;
+  vaultEnabled: boolean;
+  settled: boolean;
+  expiry: number;
+  payoutPerShareE6: bigint;
+  payoutPerShareUsd: number;
+  maxPayoutPerShareE6: bigint;
+  maxPayoutPerShareUsd: number;
+  vaultSoldSlipsRaw: bigint;
+  vaultSoldSlipsFormatted: number;
+  settlementSpotE8: bigint;
+  settlementSpotUsd: number;
+  protocolFeeBps: number;
+  writerCollateralSharesRaw: bigint;
+  writerCollateralSharesFormatted: number;
+  lockedWriterCollateralUsdt0Raw: bigint;
+  lockedWriterCollateralUsdt0: number;
+  reclaimableWriterCollateralUsdt0Raw: bigint;
+  reclaimableWriterCollateralUsdt0: number;
+}
+
+const ONE_E18 = BigInt("1000000000000000000");
+
+export async function fetchTrancheWalletSnapshot(
+  trancheId: `0x${string}`,
+  userAddress?: `0x${string}` | null
+): Promise<TrancheWalletSnapshot> {
+  const [tranche, protocolFeeBpsRaw, writerSharesRaw] = await Promise.all([
+    readClient.readContract({
+      address: SLIPS_CONTRACTS.slipsVault,
+      abi: SLIPS_VAULT_ABI,
+      functionName: "getTranche",
+      args: [trancheId],
+    }),
+    readClient.readContract({
+      address: SLIPS_CONTRACTS.slipsVault,
+      abi: SLIPS_VAULT_ABI,
+      functionName: "protocolFeeBps",
+    }),
+    userAddress
+      ? readClient.readContract({
+          address: SLIPS_CONTRACTS.slipsVault,
+          abi: SLIPS_VAULT_ABI,
+          functionName: "writerCollateralShares",
+          args: [trancheId, userAddress],
+        })
+      : Promise.resolve(BigInt(0)),
+  ]);
+
+  const maxPayoutPerShareE6 = tranche.maxPayoutPerShareE6;
+  const payoutPerShareE6 = tranche.payoutPerShareE6;
+  const lockedWriterCollateralUsdt0Raw =
+    (writerSharesRaw * maxPayoutPerShareE6) / ONE_E18;
+  const residualPerShareE6 =
+    maxPayoutPerShareE6 > payoutPerShareE6
+      ? maxPayoutPerShareE6 - payoutPerShareE6
+      : BigInt(0);
+  const reclaimableWriterCollateralUsdt0Raw =
+    (writerSharesRaw * residualPerShareE6) / ONE_E18;
+
+  return {
+    trancheId,
+    vaultEnabled: Boolean(tranche.vaultEnabled),
+    settled: Boolean(tranche.settled),
+    expiry: Number(tranche.expiry),
+    payoutPerShareE6,
+    payoutPerShareUsd: Number(formatUnits(payoutPerShareE6, 6)),
+    maxPayoutPerShareE6,
+    maxPayoutPerShareUsd: Number(formatUnits(maxPayoutPerShareE6, 6)),
+    vaultSoldSlipsRaw: tranche.vaultSoldSlips,
+    vaultSoldSlipsFormatted: Number(formatUnits(tranche.vaultSoldSlips, 18)),
+    settlementSpotE8: tranche.settlementSpotE8,
+    settlementSpotUsd: Number(formatUnits(tranche.settlementSpotE8, 8)),
+    protocolFeeBps: Number(protocolFeeBpsRaw),
+    writerCollateralSharesRaw: writerSharesRaw,
+    writerCollateralSharesFormatted: Number(formatUnits(writerSharesRaw, 18)),
+    lockedWriterCollateralUsdt0Raw,
+    lockedWriterCollateralUsdt0: Number(
+      formatUnits(lockedWriterCollateralUsdt0Raw, 6)
+    ),
+    reclaimableWriterCollateralUsdt0Raw,
+    reclaimableWriterCollateralUsdt0: Number(
+      formatUnits(reclaimableWriterCollateralUsdt0Raw, 6)
+    ),
+  };
+}
+
 export async function quoteOnChainBuy(
   trancheId: `0x${string}`,
   usdt0Amount6: bigint,
@@ -1457,17 +1563,43 @@ export async function cashOutSlips(
 
 export async function exerciseSlips(
   trancheId: `0x${string}`,
-  slipAmount18: bigint
+  slipAmountWei: bigint
 ): Promise<TxResult> {
+  if (slipAmountWei <= BigInt(0)) {
+    throw new Error("Enter a positive slip amount to exercise.");
+  }
   const { walletClient, account } = await getReadyWalletClient();
   const txHash = await walletClient.writeContract({
     address: SLIPS_CONTRACTS.slipsVault,
     abi: SLIPS_VAULT_ABI,
     functionName: "exercise",
-    args: [trancheId, slipAmount18],
+    args: [trancheId, slipAmountWei],
     account,
   });
   const receipt = await readClient.waitForTransactionReceipt({ hash: txHash });
+  if (receipt.status === "reverted") {
+    throw new Error("Exercise transaction reverted on Ink Mainnet (57073).");
+  }
+  return { txHash, receipt };
+}
+
+export async function reclaimWriterCollateral(
+  trancheId: `0x${string}`
+): Promise<TxResult> {
+  const { walletClient, account } = await getReadyWalletClient();
+  const txHash = await walletClient.writeContract({
+    address: SLIPS_CONTRACTS.slipsVault,
+    abi: SLIPS_VAULT_ABI,
+    functionName: "reclaimWriterCollateral",
+    args: [trancheId],
+    account,
+  });
+  const receipt = await readClient.waitForTransactionReceipt({ hash: txHash });
+  if (receipt.status === "reverted") {
+    throw new Error(
+      "Reclaim writer collateral transaction reverted on Ink Mainnet (57073)."
+    );
+  }
   return { txHash, receipt };
 }
 

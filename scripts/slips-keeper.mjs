@@ -424,8 +424,9 @@ async function runCycle({
   vaultAddress,
   dryRun,
 }) {
-  const nowSec = Math.floor(Date.now() / 1000);
-  const [trancheIds, maxQuoteAge] = await Promise.all([
+  // Dynamically discover ALL live tranches from SlipsFactory on every tick
+  // (including newly deployed permissionless custom Mode B strikes without PM2 restarts).
+  const [trancheIds, maxQuoteAge, latestBlock] = await Promise.all([
     publicClient.readContract({
       address: factoryAddress,
       abi: FACTORY_ABI,
@@ -436,7 +437,12 @@ async function runCycle({
       abi: VAULT_COMMON_ABI,
       functionName: "maxQuoteAge",
     }),
+    publicClient.getBlock({ blockTag: "latest" }).catch(() => null),
   ]);
+
+  const nowSec = latestBlock
+    ? Number(latestBlock.timestamp)
+    : Math.floor(Date.now() / 1000);
 
   if (!trancheIds || trancheIds.length === 0) {
     console.log(`[keeper] No tranches registered on factory ${factoryAddress}.`);
@@ -454,12 +460,32 @@ async function runCycle({
     )
   );
 
+  // Active Mode A (vaultEnabled) tranches receive periodic updateQuotes pushes.
   const active = tranches.filter(
     (t) => Boolean(t.vaultEnabled) && !t.settled && Number(t.expiry) > nowSec
   );
+  // Active Custom Mode B tranches are tracked for automatic expiry settlement.
+  const customModeBWatching = tranches.filter(
+    (t) => !t.vaultEnabled && !t.settled && Number(t.expiry) > nowSec
+  );
+  // ALL expired unsettled tranches (BOTH canonical Mode A and custom Mode B) are settled via settleTranche.
   const expiredUnsettled = tranches.filter(
     (t) => !t.settled && Number(t.expiry) <= nowSec
   );
+
+  if (customModeBWatching.length > 0) {
+    const summary = customModeBWatching
+      .map(
+        (t) =>
+          `${t.symbol} (exp ${new Date(Number(t.expiry) * 1000).toISOString()})`
+      )
+      .join(", ");
+    console.log(
+      `[keeper] Watching ${customModeBWatching.length} custom Mode B tranche${
+        customModeBWatching.length === 1 ? "" : "s"
+      } for expiry settlement: ${summary}`
+    );
+  }
 
   const allNeededUnderlyings = [
     ...active.map((t) => t.underlying),
@@ -468,7 +494,7 @@ async function runCycle({
 
   if (allNeededUnderlyings.length === 0) {
     console.log(
-      `[keeper] Found ${trancheIds.length} tranches, 0 active or settleable tranches.`
+      `[keeper] Found ${trancheIds.length} tranches (${customModeBWatching.length} custom Mode B watching), 0 active Mode A quotes or settleable expiries.`
     );
     return;
   }
@@ -479,40 +505,48 @@ async function runCycle({
     V3_ORACLE_QUOTE_USD_ADDRESS
   );
 
-  // 1. Settle any expired unsettled tranches via settleTranche
+  // 1. Settle ANY expired unsettled tranche (both canonical Mode A and custom Mode B) via settleTranche
   for (const t of expiredUnsettled) {
+    const modeLabel = t.vaultEnabled ? "Mode A" : "Custom Mode B";
     const liveSpotUsd = spotsByAddr.get(t.underlying.toLowerCase());
     if (!liveSpotUsd) {
       console.warn(
-        `[keeper] Warning: no Ink V3 oracle pool found to settle ${t.symbol} (${t.underlying}); skipping.`
+        `[keeper] Warning: no Ink V3 oracle pool found to settle ${t.symbol} [${modeLabel}] (${t.underlying}); skipping.`
       );
       continue;
     }
     const settlementSpotE8 = BigInt(Math.round(liveSpotUsd * 1e8));
     if (dryRun) {
       console.log(
-        `[keeper] --dry-run would settle ${t.symbol} (${t.trancheId}) at spot=$${liveSpotUsd.toFixed(
+        `[keeper] --dry-run would settle ${t.symbol} [${modeLabel}] (${t.trancheId}) at spot=$${liveSpotUsd.toFixed(
           2
         )} (${settlementSpotE8})`
       );
       continue;
     }
 
-    const settleHash = await walletClient.writeContract({
-      address: vaultAddress,
-      abi: VAULT_COMMON_ABI,
-      functionName: "settleTranche",
-      args: [t.trancheId, settlementSpotE8],
-      account,
-    });
-    const settleReceipt = await publicClient.waitForTransactionReceipt({
-      hash: settleHash,
-    });
-    console.log(
-      `[keeper] settleTranche confirmed | symbol=${t.symbol} | spot=$${liveSpotUsd.toFixed(
-        2
-      )} | tx=${settleHash} | status=${settleReceipt.status}`
-    );
+    try {
+      const settleHash = await walletClient.writeContract({
+        address: vaultAddress,
+        abi: VAULT_COMMON_ABI,
+        functionName: "settleTranche",
+        args: [t.trancheId, settlementSpotE8],
+        account,
+      });
+      const settleReceipt = await publicClient.waitForTransactionReceipt({
+        hash: settleHash,
+      });
+      console.log(
+        `[keeper] settleTranche confirmed | symbol=${t.symbol} | mode=${modeLabel} | spot=$${liveSpotUsd.toFixed(
+          2
+        )} | tx=${settleHash} | status=${settleReceipt.status}`
+      );
+    } catch (err) {
+      console.error(
+        `[keeper] settleTranche failed | symbol=${t.symbol} | mode=${modeLabel}:`,
+        err?.shortMessage || err?.message || err
+      );
+    }
   }
 
   // 2. Refresh Black-Scholes capped quotes for active vault-enabled tranches
