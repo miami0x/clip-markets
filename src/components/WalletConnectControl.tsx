@@ -9,7 +9,7 @@ import {
   subscribeDiscoveredWallets,
   truncateAddress,
   type InjectedWalletOption,
-} from "@/lib/wallet/robinhoodWallet";
+} from "@/lib/wallet/inkWallet";
 
 interface WalletConnectControlProps {
   walletAddress: `0x${string}` | null;
@@ -176,7 +176,7 @@ export function WalletConnectControl({
         >
           <div className="px-3 py-2 border-b border-[#111318] bg-[#111318] text-[#FFFFFF] flex items-center justify-between gap-2">
             <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#B8F83B]">
-              {walletAddress ? "Connected · Chain 4663" : "Select EVM Wallet"}
+              {walletAddress ? "Connected · Ink 57073" : "Select EVM Wallet"}
             </span>
             <button
               type="button"
@@ -195,7 +195,7 @@ export function WalletConnectControl({
                   {walletName ?? "EVM Wallet"}
                 </span>
                 <span className="px-1.5 py-0.5 bg-[#B8F83B] border border-[#111318] text-[9px] font-semibold uppercase">
-                  4663
+                  57073
                 </span>
               </div>
               <div className="text-[10.5px] text-[#525866]">
@@ -260,7 +260,7 @@ export function WalletConnectControl({
             ) : (
               <div className="px-2.5 py-2 border border-[#111318] bg-[#F2F3F5] font-mono text-[10.5px] text-[#525866]">
                 No EIP-6963 EVM wallet detected. Install MetaMask or Rabby to
-                connect on Chain 4663.
+                connect on Ink Mainnet (57073).
               </div>
             )}
           </div>

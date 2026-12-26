@@ -49,18 +49,6 @@ function getVoxelBlocks(symbol: string, side: OptionSide): VoxelBlockSpec[] {
     ];
   }
 
-  if (sym === "MSTR") {
-    // Amber-navy treasury vault cube with stacked bullion bars
-    return [
-      { pos: [0, -0.35, 0], size: [2.2, 1.45, 2.2], color: 0x1e293b },
-      { pos: [0, 0.48, 0], size: [1.6, 0.3, 1.6], color: 0x334155 },
-      { pos: [-0.36, 0.82, -0.3], size: [0.62, 0.42, 1.1], color: 0xfbbf24 },
-      { pos: [0.36, 0.82, 0.1], size: [0.62, 0.42, 1.1], color: 0xf59e0b },
-      { pos: [0, 1.18, -0.1], size: [0.75, 0.32, 0.75], color: polarityHex },
-      { pos: [1.18, -0.2, 0.3], size: [0.22, 0.62, 0.62], color: 0xf59e0b },
-    ];
-  }
-
   if (sym === "COIN") {
     // Stacked cyan-cobalt token coin tiers
     return [
@@ -366,7 +354,7 @@ export function VoxelStage({ symbol, side, stageNumber }: VoxelStageProps) {
         aria-hidden="true"
         className="pointer-events-none absolute top-1 right-0 font-mono text-[10px] uppercase tracking-[0.14em] text-[#FFFFFF]/80"
       >
-        ISO // 4663
+        ISO // 57073
       </span>
 
       {webglFailed ? (

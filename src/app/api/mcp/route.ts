@@ -1,7 +1,7 @@
 import { connection, NextRequest, NextResponse } from "next/server";
 import { SLIPS_CONTRACTS } from "@/lib/contracts/abis";
 import {
-  ROBINHOOD_CHAIN_ID,
+  INK_CHAIN_ID,
   slipsProtocolAdapter,
   UpstreamUnavailableError,
 } from "@/lib/protocol/adapter";
@@ -13,7 +13,7 @@ const MCP_TOOLS = [
   {
     name: "get_chain_status",
     description:
-      "Read live Robinhood Chain (Chain ID 4663) block number, timestamp, gas price in gwei, and RPC latency.",
+      "Read live Ink Mainnet (Chain ID 57073) block number, timestamp, gas price in gwei, and RPC latency.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -21,9 +21,9 @@ const MCP_TOOLS = [
     },
   },
   {
-    name: "list_robinhood_stock_markets",
+    name: "list_ink_stock_markets",
     description:
-      "Discover live tokenized stock markets, deployed SlipsVault liquidity, and active OptionSlipERC20 tranches on Robinhood Chain (4663).",
+      "Discover live Ink Mainnet xStock markets (wNVDAx, wTSLAx, wSPYx), deployed SlipsVault liquidity, and active OptionSlipERC20 tranches on Ink (57073).",
     inputSchema: {
       type: "object",
       properties: {},
@@ -33,7 +33,7 @@ const MCP_TOOLS = [
   {
     name: "price_option_slip",
     description:
-      "Compute Black-Scholes fair price per ERC-20 option slip (1 share = 1,000 slips), Greeks, breakeven, collateral, and 41-point payoff curve using live 4663 spot prices.",
+      "Compute Black-Scholes fair price per ERC-20 option slip (1 share = 1,000 slips), Greeks, breakeven, collateral, and 41-point payoff curve using live Ink (57073) V3 xStock/USDG spot prices.",
     inputSchema: {
       type: "object",
       required: ["symbol", "side", "strike", "expiryDays", "ivPct", "shares"],
@@ -41,12 +41,12 @@ const MCP_TOOLS = [
         symbol: {
           type: "string",
           description:
-            "Underlying stock ticker on 4663 (e.g. NVDA, TSLA, MSTR, SPY, AAPL, GOOGL, AMD).",
+            "Underlying xStock ticker on Ink 57073 (NVDA / wNVDAx, TSLA / wTSLAx, SPY / wSPYx).",
         },
         spotUsd: {
           type: "number",
           description:
-            "Optional override spot price in USD; defaults to live 4663 DEX spot.",
+            "Optional override spot price in USD; defaults to live Ink V3 USDG pool spot.",
         },
         side: {
           type: "string",
@@ -77,19 +77,20 @@ const MCP_TOOLS = [
   {
     name: "build_mint_calldata_preview",
     description:
-      "Encode ABI-accurate SlipsFactory.createTranche calldata and EIP-712 MintIntent typed data for a fractional ERC-20 option slip tranche on Robinhood Chain (4663).",
+      "Encode ABI-accurate SlipsFactory.createTranche calldata and EIP-712 MintIntent typed data for a fractional ERC-20 option slip tranche on Ink Mainnet (57073).",
     inputSchema: {
       type: "object",
       required: ["symbol", "side", "strike", "expiryDays", "ivPct", "shares"],
       properties: {
         symbol: {
           type: "string",
-          description: "Underlying stock ticker on 4663 (e.g. NVDA, TSLA, MSTR).",
+          description:
+            "Underlying xStock ticker on Ink 57073 (NVDA / wNVDAx, TSLA / wTSLAx, SPY / wSPYx).",
         },
         spotUsd: {
           type: "number",
           description:
-            "Optional override spot price in USD; defaults to live 4663 DEX spot.",
+            "Optional override spot price in USD; defaults to live Ink V3 USDG pool spot.",
         },
         side: {
           type: "string",
@@ -117,12 +118,12 @@ export async function GET() {
   return NextResponse.json(
     {
       name: "slips-market-mcp",
-      version: "2.1.0",
+      version: "2.2.0",
       protocolVersion: MCP_PROTOCOL_VERSION,
       transport: "json-rpc-2.0-http-post",
       endpoint: "/api/mcp",
-      chainId: ROBINHOOD_CHAIN_ID,
-      executionMode: "live-onchain-4663",
+      chainId: INK_CHAIN_ID,
+      executionMode: "live-onchain-57073",
       contracts: {
         slipsFactory: SLIPS_CONTRACTS.slipsFactory,
         slipsVault: SLIPS_CONTRACTS.slipsVault,
@@ -145,7 +146,7 @@ export async function GET() {
             maxSingleBuyUsdg: 50,
             cashOutSpreadBps: 400,
             cashOutCooldownSec: 900,
-            maxQuoteAgeSec: 3600,
+            maxQuoteAgeSec: 1800,
           },
       onChainTranches:
         liveMarkets?.onChainTranches.map((t) => ({
@@ -170,7 +171,7 @@ export async function GET() {
           vaultEnabled: true,
         })),
       description:
-        "Slips Market live Robinhood Chain (4663) telemetry, hardened v2 SlipsVault & OptionSlipERC20 tranches, Black-Scholes pricing, and SlipsFactory calldata encoder.",
+        "Slips Market live Ink Mainnet (57073) telemetry, hardened v2 SlipsVault & OptionSlipERC20 tranches, xStock V3 pricing, and SlipsFactory calldata encoder.",
       tools: MCP_TOOLS,
     },
     {
@@ -239,7 +240,7 @@ export async function POST(request: NextRequest) {
       },
       serverInfo: {
         name: "slips-market-mcp",
-        version: "2.0.0",
+        version: "2.2.0",
       },
     });
   }
@@ -276,7 +277,7 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      if (toolName === "list_robinhood_stock_markets") {
+      if (toolName === "list_ink_stock_markets") {
         const markets = await slipsProtocolAdapter.getMarkets();
         return rpcOk(id, {
           content: [{ type: "text", text: JSON.stringify(markets, null, 2) }],

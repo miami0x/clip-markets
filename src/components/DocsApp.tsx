@@ -15,14 +15,14 @@ import { SLIPS_CONTRACTS } from "@/lib/contracts/abis";
 import { SLIPS_GITHUB_URL, SLIPS_X_URL } from "@/lib/siteConfig";
 import type { ChainStatus, MarketsPayload } from "@/lib/protocol/types";
 import {
-  connectRobinhoodWallet,
-  disconnectRobinhoodWallet,
+  connectInkWallet,
+  disconnectInkWallet,
   formatWalletError,
   getEthereumProvider,
+  INK_EXPLORER_PUBLIC,
   restoreConnectedWallet,
-  ROBINHOOD_EXPLORER_PUBLIC,
   truncateAddress,
-} from "@/lib/wallet/robinhoodWallet";
+} from "@/lib/wallet/inkWallet";
 import { TopbarSocialCluster } from "@/components/TopbarSocialCluster";
 import { WalletConnectControl } from "@/components/WalletConnectControl";
 
@@ -37,7 +37,7 @@ const TOC_ITEMS = [
   { id: "pricing-expiry", num: "03", label: "Pricing, Cashing Out & Expiry" },
   { id: "tradability", num: "04", label: "Tradability (Vault vs. Uniswap)" },
   { id: "earn", num: "05", label: "3 Ways to Earn" },
-  { id: "security-contracts", num: "06", label: "Guardrails & 4663 Contracts" },
+  { id: "security-contracts", num: "06", label: "Guardrails & Ink 57073 Contracts" },
 ] as const;
 
 export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
@@ -80,7 +80,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
       setWalletNotice(null);
       setWalletConnecting(true);
       try {
-        const res = await connectRobinhoodWallet(preferredRdns);
+        const res = await connectInkWallet(preferredRdns);
         setWalletAddress(res.address);
         setWalletName(res.walletName);
         return res.address;
@@ -95,7 +95,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
   );
 
   const handleDisconnectWallet = useCallback(() => {
-    disconnectRobinhoodWallet();
+    disconnectInkWallet();
     setWalletAddress(null);
     setWalletName(null);
     setWalletNotice(null);
@@ -112,7 +112,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
   const cooldownMins = Math.round(
     (vaultSnapshot?.cashOutCooldownSec ?? 900) / 60
   );
-  const quoteMaxAgeMins = Math.round((vaultSnapshot?.maxQuoteAge ?? 3600) / 60);
+  const quoteMaxAgeMins = Math.round((vaultSnapshot?.maxQuoteAge ?? 1800) / 60);
 
   const handleCopy = async (key: string, value: string) => {
     try {
@@ -131,15 +131,15 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
       role: "Deploys canonical & permissionless Mode B OptionSlipERC20 tranches",
       address: SLIPS_CONTRACTS.slipsFactory,
       type: "CORE",
-      url: `${ROBINHOOD_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsFactory}`,
+      url: `${INK_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsFactory}`,
     },
     {
       key: "vault",
       name: "SlipsVault",
-      role: "Holds LP USDG, writer collateral, 1-tx ETH buys, early exits & expiry payouts",
+      role: "Holds LP USDG, writer collateral, direct USDG buys, early exits & expiry payouts",
       address: SLIPS_CONTRACTS.slipsVault,
       type: "CORE",
-      url: `${ROBINHOOD_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsVault}`,
+      url: `${INK_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsVault}`,
     },
     {
       key: "staking",
@@ -147,31 +147,31 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
       role: "Streams 75% of protocol fees in USDG + enforces 1M / 5M / 10M discounts",
       address: SLIPS_CONTRACTS.slipsStaking,
       type: "CORE",
-      url: `${ROBINHOOD_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsStaking}`,
+      url: `${INK_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsStaking}`,
     },
     {
       key: "usdg",
       name: "USDG (6 dec)",
-      role: "Settlement stablecoin for vault reserves, collateral, and staking yield",
+      role: "Settlement stablecoin for vault reserves, direct buys, collateral & staking yield",
       address: SLIPS_CONTRACTS.usdg,
       type: "ASSET",
-      url: `${ROBINHOOD_EXPLORER_PUBLIC}/token/${SLIPS_CONTRACTS.usdg}`,
+      url: `${INK_EXPLORER_PUBLIC}/token/${SLIPS_CONTRACTS.usdg}`,
     },
     {
       key: "weth",
       name: "WETH (18 dec)",
-      role: "Auto-routed via SwapRouter02 for 1-tx native ETH slip buys",
+      role: "Canonical OP-stack wrapped ETH configured on SlipsVault",
       address: SLIPS_CONTRACTS.weth,
       type: "ASSET",
-      url: `${ROBINHOOD_EXPLORER_PUBLIC}/token/${SLIPS_CONTRACTS.weth}`,
+      url: `${INK_EXPLORER_PUBLIC}/token/${SLIPS_CONTRACTS.weth}`,
     },
     {
       key: "router",
       name: "SwapRouter02",
-      role: "0.01% WETH/USDG swap router used by buySlipsWithEth",
+      role: "Uniswap V3 router on Ink (direct USDG settlement is default on Ink)",
       address: SLIPS_CONTRACTS.swapRouter02,
       type: "ROUTER",
-      url: `${ROBINHOOD_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.swapRouter02}`,
+      url: `${INK_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.swapRouter02}`,
     },
   ];
 
@@ -184,7 +184,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
           address: t.slipToken,
           side: t.side,
           vaultEnabled: t.vaultEnabled,
-          url: `${ROBINHOOD_EXPLORER_PUBLIC}/token/${t.slipToken}`,
+          url: `${INK_EXPLORER_PUBLIC}/token/${t.slipToken}`,
         }))
       : SLIPS_CONTRACTS.seededTranches.map((t) => ({
           key: t.trancheId,
@@ -193,7 +193,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
           address: t.slipToken,
           side: t.side,
           vaultEnabled: true,
-          url: `${ROBINHOOD_EXPLORER_PUBLIC}/token/${t.slipToken}`,
+          url: `${INK_EXPLORER_PUBLIC}/token/${t.slipToken}`,
         }));
 
   return (
@@ -242,7 +242,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
               >
                 <span className="w-2 h-2 bg-[#0E9F6E]" />
                 <span>
-                  4663 · #
+                  INK 57073 · #
                   {initialChainStatus.blockNumber.toLocaleString("en-US")}
                 </span>
               </a>
@@ -254,7 +254,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
               connecting={walletConnecting}
               onConnect={handleConnectWallet}
               onDisconnect={handleDisconnectWallet}
-              connectLabel="Connect 4663"
+              connectLabel="Connect Ink"
               variant="header"
             />
           </div>
@@ -282,16 +282,16 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
           <div className="space-y-2 max-w-[740px]">
             <div className="inline-flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#B8F83B] font-semibold">
               <BookOpen className="w-3.5 h-3.5" strokeWidth={2} />
-              <span>SLIPS MARKET HANDBOOK · ROBINHOOD CHAIN (4663)</span>
+              <span>SLIPS MARKET HANDBOOK · INK MAINNET (57073)</span>
             </div>
             <h1 className="font-pixel text-[26px] sm:text-[38px] leading-[1.08] uppercase">
               PLAIN-ENGLISH PROTOCOL DOCS
             </h1>
             <p className="font-mono text-[12.5px] sm:text-[13px] text-[#FFFFFF]/95 leading-relaxed">
-              Everything you need to buy fractional stock option slips, exit
+              Everything you need to buy fractional xStock option slips, exit
               early or exercise at expiry, understand how Slips Market interacts
               with Uniswap &amp; external DEXs, earn USDG yield, and verify
-              every live 4663 contract.
+              every live Ink Mainnet (57073) contract.
             </p>
           </div>
 
@@ -354,7 +354,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
 
             <div className="border border-[#111318] bg-[#FFFFFF] p-3.5 space-y-2 font-mono text-[11px]">
               <div className="text-[10px] uppercase tracking-[0.1em] text-[#525866] font-semibold">
-                LIVE V2 PARAMETERS (4663)
+                LIVE V2 PARAMETERS (INK 57073)
               </div>
               <div className="flex justify-between">
                 <span className="text-[#525866]">Slips / Share</span>
@@ -408,8 +408,11 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
               <p className="text-[14.5px] text-[#111318] leading-relaxed">
                 Traditional stock options force you to buy 100-share contracts
                 that often cost hundreds or thousands of dollars upfront.{" "}
-                <strong>Slips Market</strong> turns stock options on{" "}
-                <strong>Robinhood Chain (Chain ID 4663)</strong> into normal,
+                <strong>Slips Market</strong> turns xStock options (
+                <code className="font-mono text-[12px]">wNVDAx</code>,{" "}
+                <code className="font-mono text-[12px]">wTSLAx</code>,{" "}
+                <code className="font-mono text-[12px]">wSPYx</code>) on{" "}
+                <strong>Ink Mainnet (Chain ID 57073)</strong> into normal,
                 bite-sized ERC-20 tokens called <strong>slips</strong>.
               </p>
 
@@ -462,7 +465,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                 <div className="border border-[#111318] bg-[#E6F7F0] p-4 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="font-pixel text-[15px] text-[#0E9F6E]">
-                      CALL SLIPS (e.g. cNVDA-142C)
+                      CALL SLIPS (e.g. cNVDA-145C)
                     </span>
                     <span className="px-2 py-0.5 bg-[#0E9F6E] text-[#FFFFFF] font-mono text-[10px] font-semibold uppercase">
                       BULLISH
@@ -482,7 +485,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                 <div className="border border-[#111318] bg-[#FCECEC] p-4 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="font-pixel text-[15px] text-[#D93838]">
-                      PUT SLIPS (e.g. pTSLA-360P)
+                      PUT SLIPS (e.g. pTSLA-370P)
                     </span>
                     <span className="px-2 py-0.5 bg-[#D93838] text-[#FFFFFF] font-mono text-[10px] font-semibold uppercase">
                       BEARISH
@@ -522,22 +525,22 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                   {
                     step: "STEP 01",
                     title: "Connect Wallet",
-                    body: "Connect MetaMask, Rabby, or Robinhood Wallet. The app automatically adds and switches your network to Robinhood Chain (4663).",
+                    body: "Connect MetaMask, Rabby, or Coinbase Wallet. The app automatically adds and switches your network to Ink Mainnet (57073).",
                   },
                   {
                     step: "STEP 02",
                     title: "Pick a Live Slip",
-                    body: "Choose one of the 5 live canonical tranches: cNVDA-142C, pNVDA-130P, cTSLA-395C, pTSLA-360P, or cMSTR-64C.",
+                    body: "Choose one of the 5 live canonical tranches: cNVDA-145C, pNVDA-132P, cTSLA-410C, pTSLA-370P, or cSPY-760C.",
                   },
                   {
                     step: "STEP 03",
-                    title: "Slide USD Size",
+                    title: "Slide USDG Size",
                     body: `Pick your dollar size ($5–$${maxOrderUsd}+) on the capacity-clamped slider. Chips above live vault capacity disable automatically.`,
                   },
                   {
                     step: "STEP 04",
-                    title: "Pay USDG or ETH",
-                    body: "Pay directly in USDG or use 1-tx ETH — SlipsVault auto-swaps ETH to USDG via SwapRouter02 at live spot and mints slips in one transaction.",
+                    title: "Direct USDG Settlement",
+                    body: "Pay directly in 6-decimal USDG on Ink Mainnet with zero swap slippage — SlipsVault reserves max payout and mints your slips in one flow.",
                   },
                   {
                     step: "STEP 05",
@@ -588,10 +591,11 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                     Stock Spot + Time Decay
                   </h3>
                   <p className="text-[13px] text-[#525866] leading-relaxed">
-                    An automated keeper tracks live tokenized stock prices on
-                    Robinhood Chain (4663) and updates each tranche&apos;s
-                    on-chain Black-Scholes mark price for both stock moves and
-                    time remaining until expiry. If a quote is ever older than{" "}
+                    An automated keeper tracks live xStock/USDG Uniswap V3 pools
+                    (wNVDAx, wTSLAx, wSPYx) on Ink Mainnet (57073) and updates
+                    each tranche&apos;s on-chain Black-Scholes mark price for
+                    both stock moves and time remaining until expiry. If a quote
+                    is ever older than{" "}
                     <strong className="text-[#111318]">
                       {quoteMaxAgeMins} minutes
                     </strong>
@@ -696,18 +700,19 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                         </div>
                       </td>
                       <td className="py-3.5 px-4 border-l border-[#111318] text-[#111318]">
-                        Buy with USDG or 1-tx ETH, cash out early (
-                        {exitSpreadPct.toFixed(0)}% spread, {cooldownMins}m
-                        cooldown), or exercise ITM at expiry directly against{" "}
+                        Buy directly with USDG (zero swap slippage), cash out
+                        early ({exitSpreadPct.toFixed(0)}% spread,{" "}
+                        {cooldownMins}m cooldown), or exercise ITM at expiry
+                        directly against{" "}
                         <code className="font-mono text-[11.5px]">
                           SlipsVault
                         </code>
                         .
                       </td>
                       <td className="py-3.5 px-4 border-l border-[#111318] text-[#525866]">
-                        Always tracks live 4663 stock prices + time decay via
-                        the on-chain keeper. Prevents stale DEX arbitrage and
-                        guarantees 100% solvent USDG payouts.
+                        Always tracks live Ink (57073) xStock V3 pool prices +
+                        time decay via the on-chain keeper. Prevents stale DEX
+                        arbitrage and guarantees 100% solvent USDG payouts.
                       </td>
                     </tr>
                     <tr className="bg-[#FCECEC]/45">
@@ -721,8 +726,8 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                         Two-sided 50/50 Slip + USDG liquidity pool on a DEX.
                       </td>
                       <td className="py-3.5 px-4 border-l border-[#111318] text-[#525866]">
-                        <strong>Avoided by design:</strong> whenever NVDA or
-                        TSLA moves, bots drain stale DEX prices, and if an
+                        <strong>Avoided by design:</strong> whenever NVDA, TSLA,
+                        or SPY moves, bots drain stale DEX prices, and if an
                         option expires OTM at $0, two-sided LPs lose 100% of
                         their USDG.
                       </td>
@@ -906,7 +911,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
             </section>
 
             {/* ============================================================ */}
-            {/* SECTION 06: SECURITY GUARDRAILS & VERIFIED 4663 CONTRACTS    */}
+            {/* SECTION 06: SECURITY GUARDRAILS & VERIFIED INK 57073 CONTRACTS */}
             {/* ============================================================ */}
             <section
               id="security-contracts"
@@ -917,7 +922,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                   06 · SECURITY &amp; ON-CHAIN REGISTRY
                 </div>
                 <h2 className="font-pixel text-[22px] sm:text-[26px] uppercase text-[#111318] mt-1">
-                  Vault Security Guardrails &amp; Verified 4663 Contracts
+                  Vault Security Guardrails &amp; Verified Ink (57073) Contracts
                 </h2>
               </div>
 
@@ -971,7 +976,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
               {/* Verified Core Contracts Table */}
               <div className="space-y-2.5">
                 <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#111318] font-semibold">
-                  Sourcify-Verified v2 Core Contracts (Robinhood Chain 4663)
+                  Verified v2 Core Contracts (Ink Mainnet 57073)
                 </div>
                 <div className="overflow-x-auto border border-[#111318]">
                   <table className="w-full text-left border-collapse font-mono text-[11.5px]">
@@ -1149,7 +1154,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
               <span className="text-[#9482FF]">SLIPS</span> MARKET.
             </Link>
             <span className="text-[#B8F83B]">
-              4663
+              INK 57073
               {initialChainStatus
                 ? ` · #${initialChainStatus.blockNumber.toLocaleString("en-US")} · ${initialChainStatus.gasPriceGwei} gwei`
                 : " · LIVE"}

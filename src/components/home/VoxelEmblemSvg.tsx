@@ -86,22 +86,6 @@ export function VoxelEmblemSvg({
         </g>
       )}
 
-      {sym === "MSTR" && (
-        /* Amber-navy vault cube */
-        <g stroke="#111318" strokeWidth="1.4" strokeLinejoin="round">
-          {/* Main navy vault body */}
-          <polygon points="60,22 90,37 60,52 30,37" fill="#334155" />
-          <polygon points="30,37 60,52 60,80 30,65" fill="#1E293B" />
-          <polygon points="90,37 60,52 60,80 90,65" fill="#0F172A" />
-          {/* Amber treasury bars stacked inside top cutout */}
-          <polygon points="60,28 76,36 60,44 44,36" fill="#FBBF24" />
-          <polygon points="44,36 60,44 60,56 44,48" fill="#F59E0B" />
-          <polygon points="76,36 60,44 60,56 76,48" fill="#B45309" />
-          {/* Vault dial */}
-          <polygon points="71,56 81,51 81,62 71,67" fill="#F59E0B" />
-        </g>
-      )}
-
       {sym === "COIN" && (
         /* Stacked cyan-cobalt token coin */
         <g stroke="#111318" strokeWidth="1.4" strokeLinejoin="round">
@@ -191,7 +175,7 @@ export function VoxelEmblemSvg({
         </g>
       )}
 
-      {!["NVDA", "TSLA", "MSTR", "COIN", "SPY", "AAPL", "GOOGL", "AMD"].includes(
+      {!["NVDA", "TSLA", "COIN", "SPY", "AAPL", "GOOGL", "AMD"].includes(
         sym
       ) && (
         /* Generic isometric voxel block */

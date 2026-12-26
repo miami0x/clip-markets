@@ -21,14 +21,14 @@ import type {
   ReferenceTranche,
 } from "@/lib/protocol/types";
 import {
-  connectRobinhoodWallet,
-  disconnectRobinhoodWallet,
+  connectInkWallet,
+  disconnectInkWallet,
   formatWalletError,
   getEthereumProvider,
+  INK_EXPLORER_PUBLIC,
   restoreConnectedWallet,
-  ROBINHOOD_EXPLORER_PUBLIC,
   truncateAddress,
-} from "@/lib/wallet/robinhoodWallet";
+} from "@/lib/wallet/inkWallet";
 import { SLIPS_GITHUB_URL, SLIPS_X_URL } from "@/lib/siteConfig";
 import { TopbarSocialCluster } from "@/components/TopbarSocialCluster";
 import { WalletConnectControl } from "@/components/WalletConnectControl";
@@ -260,7 +260,7 @@ export function SplitLandingApp({
       setWalletNotice(null);
       setWalletConnecting(true);
       try {
-        const res = await connectRobinhoodWallet(preferredRdns);
+        const res = await connectInkWallet(preferredRdns);
         setWalletAddress(res.address);
         setWalletName(res.walletName);
         return res.address;
@@ -275,7 +275,7 @@ export function SplitLandingApp({
   );
 
   const handleDisconnectWallet = useCallback(() => {
-    disconnectRobinhoodWallet();
+    disconnectInkWallet();
     setWalletAddress(null);
     setWalletName(null);
     setWalletNotice(null);
@@ -296,7 +296,7 @@ export function SplitLandingApp({
       symbol: activeSlip?.symbol ?? "NVDA",
       spotUsd: activeSlip?.spotUsd ?? 0,
       side: activeSlip?.side ?? ("call" as const),
-      strike: activeSlip?.strike ?? 142,
+      strike: activeSlip?.strike ?? 145,
       expiryDays: activeSlip?.expiryDays ?? 30,
       ivPct: activeSlip?.ivPct ?? 58,
       shares: activeSlip?.shares ?? 1,
@@ -309,19 +309,19 @@ export function SplitLandingApp({
       key: "factory",
       label: "SlipsFactory",
       address: SLIPS_CONTRACTS.slipsFactory,
-      url: `${ROBINHOOD_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsFactory}`,
+      url: `${INK_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsFactory}`,
     },
     {
       key: "vault",
       label: "SlipsVault",
       address: SLIPS_CONTRACTS.slipsVault,
-      url: `${ROBINHOOD_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsVault}`,
+      url: `${INK_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsVault}`,
     },
     {
       key: "staking",
       label: "SlipsStaking",
       address: SLIPS_CONTRACTS.slipsStaking,
-      url: `${ROBINHOOD_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsStaking}`,
+      url: `${INK_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsStaking}`,
     },
   ];
 
@@ -331,13 +331,13 @@ export function SplitLandingApp({
           key: t.trancheId,
           label: t.symbol,
           address: t.slipToken,
-          url: `${ROBINHOOD_EXPLORER_PUBLIC}/address/${t.slipToken}`,
+          url: `${INK_EXPLORER_PUBLIC}/address/${t.slipToken}`,
         }))
       : SLIPS_CONTRACTS.seededTranches.map((t) => ({
           key: t.slipToken,
           label: t.symbol,
           address: t.slipToken,
-          url: `${ROBINHOOD_EXPLORER_PUBLIC}/address/${t.slipToken}`,
+          url: `${INK_EXPLORER_PUBLIC}/address/${t.slipToken}`,
         }));
 
   return (
@@ -431,10 +431,10 @@ export function SplitLandingApp({
 
             <p className="font-mono text-[13px] sm:text-[13.5px] leading-[1.6] text-[#111318] max-w-[600px]">
               <span className="text-[#7C69FF] font-semibold">
-                Fractional ERC-20 stock option slips on Robinhood Chain (4663).
+                Fractional ERC-20 xStock option slips on Ink Mainnet (57073).
               </span>{" "}
-              1 share minted into 1,000 slips. Turn stock options into normal
-              tokens you can trade anytime and stake for real USDG yield.
+              1 share minted into 1,000 slips. Trade wNVDAx, wTSLAx, and wSPYx
+              options directly in USDG and stake for real USDG yield.
             </p>
 
             {/* Action Row */}
@@ -460,17 +460,17 @@ export function SplitLandingApp({
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 px-3 py-3 bg-[#FFFFFF] border border-[#111318] font-mono text-[11px] text-[#111318] hover:border-[#7C69FF] transition-colors"
-                  title={`Robinhood Chain 4663 · RPC latency ${chainStatus.rpcLatencyMs}ms`}
+                  title={`Ink Mainnet (57073) · RPC latency ${chainStatus.rpcLatencyMs}ms`}
                 >
                   <span className="w-2 h-2 bg-[#0E9F6E]" />
                   <span>
-                    4663 · #{chainStatus.blockNumber.toLocaleString("en-US")}
+                    INK 57073 · #{chainStatus.blockNumber.toLocaleString("en-US")}
                   </span>
                 </a>
               ) : (
                 <span className="inline-flex items-center gap-2 px-3 py-3 bg-[#FFFFFF] border border-[#111318] font-mono text-[11px] text-[#525866]">
                   <span className="w-2 h-2 bg-[#D93838]" />
-                  {chainError ? "4663 · unavailable" : "4663 · syncing"}
+                  {chainError ? "57073 · unavailable" : "57073 · syncing"}
                 </span>
               )}
             </div>
@@ -496,21 +496,21 @@ export function SplitLandingApp({
                 type="button"
                 onClick={() => void refreshLiveTelemetry(true)}
                 className="inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase text-[#525866] hover:text-[#111318] cursor-pointer"
-                title="Refresh live Robinhood Chain 4663 quotes"
+                title="Refresh live Ink Mainnet (57073) quotes"
               >
                 <RefreshCw
                   className={`w-3 h-3 ${refreshing ? "animate-spin" : ""}`}
                   strokeWidth={1.75}
                 />
-                <span>SYNC 4663</span>
+                <span>SYNC INK</span>
               </button>
             </div>
 
             {marketsError && heroSlips.length === 0 ? (
               <div className="border border-[#D93838] bg-[#FCECEC] p-4 font-mono text-[12px] text-[#D93838] flex items-center justify-between gap-3">
                 <span>
-                  Upstream Robinhood Chain (4663) feed unavailable (
-                  {marketsError}).
+                  Upstream Ink Mainnet (57073) feed unavailable ({marketsError}
+                  ).
                 </span>
                 <button
                   type="button"
@@ -593,7 +593,7 @@ export function SplitLandingApp({
           <div className="w-full border-t border-b border-[#FFFFFF]/80 py-2 flex items-center justify-between gap-2">
             <div className="inline-flex items-center gap-1.5 sm:gap-2 font-mono text-[10.5px] sm:text-[11px] uppercase tracking-[0.08em] text-[#FFFFFF] shrink-0">
               <span className="w-2 h-2 bg-[#B8F83B]" />
-              <span className="font-semibold whitespace-nowrap">4663 LIVE</span>
+              <span className="font-semibold whitespace-nowrap">INK 57073 LIVE</span>
               {chainStatus && (
                 <span className="text-[#FFFFFF]/85 hidden xl:inline whitespace-nowrap">
                   · {chainStatus.gasPriceGwei} gwei
@@ -633,7 +633,7 @@ export function SplitLandingApp({
                 {markets.length}
               </div>
               <div className="font-mono text-[9.5px] sm:text-[10px] uppercase tracking-[0.08em] text-[#FFFFFF] mt-1">
-                LIVE EQUITIES
+                LIVE XSTOCKS
               </div>
             </div>
             <div className="border-l border-[#FFFFFF]/55 pl-3">
@@ -686,7 +686,7 @@ export function SplitLandingApp({
       <SlipsRoutingHub nvdaTranche={nvdaTranche} />
 
       {/* ================================================================= */}
-      {/* BAND 06: 06 · LIVE 4663 MARKETS & VERIFIED ON-CHAIN CONTRACTS     */}
+      {/* BAND 06: 06 · LIVE INK 57073 MARKETS & VERIFIED ON-CHAIN CONTRACTS */}
       {/* ================================================================= */}
       <section
         id="agent"
@@ -696,16 +696,16 @@ export function SplitLandingApp({
           <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#111318] rule-endcap">
             <div>
               <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#7C69FF] font-semibold">
-                06 · LIVE 4663 MARKETS &amp; VERIFIED CONTRACTS
+                06 · LIVE INK 57073 MARKETS &amp; VERIFIED CONTRACTS
               </div>
               <Decode
                 as="h2"
-                text="VERIFIED ROBINHOOD *STOCK TOKENS.*"
+                text="VERIFIED INK *XSTOCK POOLS.*"
                 className="font-pixel text-[24px] sm:text-[36px] leading-[1.08] text-[#111318] mt-1.5 uppercase"
               />
             </div>
             <p className="font-mono text-[12px] text-[#525866]">
-              Click any live equity to price &amp; trade slips on{" "}
+              Click any live xStock to price &amp; trade slips on{" "}
               <Link href="/desk" className="text-[#111318] underline font-semibold">
                 /desk
               </Link>
@@ -715,7 +715,7 @@ export function SplitLandingApp({
           {markets.length > 0 ? (
             <div
               ref={marketsGridRef}
-              className="mt-8 grid grid-cols-2 lg:grid-cols-4 gap-3.5"
+              className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-3.5"
             >
               {markets.map((market) => {
                 const chg = market.priceChange24h;
@@ -791,18 +791,18 @@ export function SplitLandingApp({
             </div>
           ) : (
             <div className="mt-7 border border-[#111318] bg-[#FFFFFF] p-6 font-mono text-[12px] text-[#525866]">
-              Live 4663 equity pairs syncing from Robinhood Chain RPC.
+              Live Ink (57073) xStock V3 pools syncing from Ink Mainnet RPC.
             </div>
           )}
 
-          {/* Verified 4663 Contracts & Live Vault Liquidity Panel */}
+          {/* Verified Ink 57073 Contracts & Live Vault Liquidity Panel */}
           <div className="mt-8 mb-16 grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Left 5 cols: Live On-Chain Vault & Staking Telemetry */}
             <div className="lg:col-span-5 border-2 border-[#111318] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#111318] flex flex-col justify-between gap-4">
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#7C69FF] font-semibold">
-                    LIVE VAULT LIQUIDITY · CHAIN 4663
+                    LIVE VAULT LIQUIDITY · INK 57073
                   </span>
                   <span className="px-2 py-0.5 bg-[#B8F83B] border border-[#111318] font-mono text-[9.5px] font-semibold uppercase text-[#111318]">
                     ON-CHAIN
@@ -913,10 +913,10 @@ export function SplitLandingApp({
               </div>
             </div>
 
-            {/* Right 7 cols: Verified 4663 Contracts & Active OptionSlipERC20 Registry */}
+            {/* Right 7 cols: Verified Ink 57073 Contracts & Active OptionSlipERC20 Registry */}
             <div className="lg:col-span-7 border-2 border-[#111318] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#111318]">
               <div className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#0E9F6E] font-semibold">
-                VERIFIED 4663 CONTRACTS · BLOCKSCOUT
+                VERIFIED INK 57073 CONTRACTS · BLOCKSCOUT
               </div>
               <h3 className="font-pixel text-[18px] text-[#111318] mt-1 uppercase">
                 Protocol Core &amp; Active Slip Tokens
@@ -1018,7 +1018,7 @@ export function SplitLandingApp({
               <div className="inline-flex items-center gap-2 px-2.5 py-1 border border-[#FFFFFF]/80 bg-[#FFFFFF]/12 font-mono text-[11px] uppercase tracking-[0.12em]">
                 <span className="w-2 h-2 bg-[#B8F83B]" />
                 <span>
-                  ROBINHOOD CHAIN 4663
+                  INK MAINNET · 57073
                   {chainStatus
                     ? ` · BLOCK #${chainStatus.blockNumber.toLocaleString("en-US")} · ${chainStatus.gasPriceGwei} GWEI`
                     : " · LIVE TELEMETRY"}
@@ -1030,9 +1030,10 @@ export function SplitLandingApp({
                 className="font-pixel text-[30px] sm:text-[46px] leading-[1.06] text-[#FFFFFF] uppercase"
               />
               <p className="font-mono text-[13px] text-[#FFFFFF]/90 leading-relaxed">
-                Buy fractional NVDA, TSLA, and MSTR option slips in 1 click with
-                ETH or USDG, deploy permissionless tranches for 25% of fees, or
-                stake for real USDG yield and up to 50% fee discounts.
+                Buy fractional NVDA, TSLA, and SPY (wNVDAx, wTSLAx, wSPYx)
+                option slips directly with USDG, deploy permissionless tranches
+                for 25% of fees, or stake for real USDG yield and up to 50% fee
+                discounts.
               </p>
             </div>
 
@@ -1069,7 +1070,7 @@ export function SplitLandingApp({
                       chainStatus ? "bg-[#B8F83B]" : "bg-[#D93838]"
                     }`}
                   />
-                  CHAIN 4663
+                  INK 57073
                   {chainStatus
                     ? ` · #${chainStatus.blockNumber.toLocaleString(
                         "en-US"

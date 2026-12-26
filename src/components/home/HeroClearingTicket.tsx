@@ -50,7 +50,7 @@ export function HeroClearingTicket({
           aria-hidden="true"
           className="absolute -top-[3px] -right-[3px] w-[6px] h-[6px] bg-[#FFFFFF]"
         />
-        Live 4663 option slip quotes currently unavailable.
+        Live Ink (57073) option slip quotes currently unavailable.
       </div>
     );
   }
@@ -111,7 +111,7 @@ export function HeroClearingTicket({
         </div>
       </div>
 
-      {/* Row 3: Live 4663 Spot + Delta | Acid-Lime CTA */}
+      {/* Row 3: Live Ink 57073 Spot + Delta | Acid-Lime CTA */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3">
         <div className="min-w-0">
           <div className="font-mono text-[11.5px] font-medium text-[#FFFFFF] flex items-center gap-1.5 flex-wrap">

@@ -1,7 +1,7 @@
 import { connection, NextResponse } from "next/server";
 import {
-  ROBINHOOD_CHAIN_ID,
-  ROBINHOOD_EXPLORER_URL,
+  INK_CHAIN_ID,
+  INK_EXPLORER_URL,
   slipsProtocolAdapter,
   UpstreamUnavailableError,
 } from "@/lib/protocol/adapter";
@@ -21,13 +21,13 @@ export async function GET() {
       err instanceof UpstreamUnavailableError ? err.statusCode : 502;
     return NextResponse.json(
       {
-        chainId: ROBINHOOD_CHAIN_ID,
-        explorerBaseUrl: ROBINHOOD_EXPLORER_URL,
+        chainId: INK_CHAIN_ID,
+        explorerBaseUrl: INK_EXPLORER_URL,
         status: "unavailable",
         error:
           err instanceof Error
             ? err.message
-            : "Robinhood Chain 4663 RPC unavailable",
+            : "Ink Mainnet (57073) RPC unavailable",
       },
       { status: statusCode }
     );

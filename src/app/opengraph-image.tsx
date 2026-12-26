@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 export const alt =
-  "Slips Market — Fractional Stock Options as ERC-20 Slips · Robinhood Chain 4663";
+  "Slips Market — Fractional xStock Options as ERC-20 Slips · Ink Mainnet 57073";
 export const size = {
   width: 1200,
   height: 630,
@@ -61,7 +61,7 @@ export default function OpenGraphImage() {
                 padding: "4px 10px",
               }}
             >
-              CHAIN 4663
+              INK 57073
             </span>
           </div>
 
@@ -93,9 +93,9 @@ export default function OpenGraphImage() {
               }}
             >
               <span style={{ color: "#7C69FF", fontWeight: 700 }}>
-                1 share = 1,000 tradeable ERC-20 slips · Robinhood Chain 4663
+                1 share = 1,000 tradeable ERC-20 slips · Ink Mainnet (57073)
               </span>
-              <span>1-click ETH or USDG execution with real USDG staking yield.</span>
+              <span>Direct USDG settlement with real USDG staking yield.</span>
             </div>
           </div>
 
@@ -124,7 +124,7 @@ export default function OpenGraphImage() {
                 fontWeight: 700,
               }}
             >
-              ROBINHOOD CHAIN 4663
+              INK MAINNET · 57073
             </div>
           </div>
         </div>
@@ -162,7 +162,7 @@ export default function OpenGraphImage() {
                   backgroundColor: "#B8F83B",
                 }}
               />
-              <span>4663 ON-CHAIN</span>
+              <span>INK 57073 ON-CHAIN</span>
             </div>
             <span style={{ color: "#B8F83B" }}>01 // ISO</span>
           </div>
@@ -198,7 +198,7 @@ export default function OpenGraphImage() {
                 }}
               >
                 <span style={{ fontSize: "24px", fontWeight: 700 }}>
-                  cNVDA-126C
+                  cNVDA-145C
                 </span>
                 <span
                   style={{
@@ -258,9 +258,9 @@ export default function OpenGraphImage() {
               <span
                 style={{ fontSize: "28px", fontWeight: 700, color: "#B8F83B" }}
               >
-                8
+                3
               </span>
-              <span style={{ fontSize: "13px" }}>LIVE EQUITIES</span>
+              <span style={{ fontSize: "13px" }}>LIVE XSTOCKS</span>
             </div>
             <div style={{ display: "flex", flexDirection: "column" }}>
               <span
@@ -276,7 +276,7 @@ export default function OpenGraphImage() {
               >
                 24/7
               </span>
-              <span style={{ fontSize: "13px" }}>ETH &amp; USDG</span>
+              <span style={{ fontSize: "13px" }}>DIRECT USDG</span>
             </div>
           </div>
         </div>

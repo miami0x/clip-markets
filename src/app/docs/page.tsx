@@ -7,7 +7,7 @@ import { DocsApp } from "@/components/DocsApp";
 export const metadata: Metadata = {
   title: "Docs — Slips Market",
   description:
-    "Plain-English guide to fractional ERC-20 stock option slips on Robinhood Chain (4663): buying, pricing, direct-vault vs. Uniswap tradability, staking yield, LP math, and verified v2 contracts.",
+    "Plain-English guide to fractional ERC-20 xStock option slips on Ink Mainnet (57073): direct USDG buying, pricing, direct-vault vs. Uniswap tradability, staking yield, LP math, and verified v2 contracts.",
 };
 
 async function LiveDocsPage() {
@@ -39,7 +39,7 @@ function DocsFallback() {
             <span className="text-[#7C69FF]">SLIPS</span> MARKET.
           </span>
           <span className="font-mono text-[11px] text-[#525866]">
-            4663 · LOADING DOCS…
+            INK 57073 · LOADING DOCS…
           </span>
         </div>
       </header>

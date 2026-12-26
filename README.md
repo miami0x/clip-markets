@@ -1,17 +1,15 @@
 <p align="center">
-  <img src="./public/github-banner.svg" alt="Slips Market — Fractional ERC-20 Stock Option Slips on Robinhood Chain 4663" width="100%" />
+  <img src="./public/github-banner.svg" alt="Slips Market — Fractional ERC-20 xStock Option Slips on Ink Mainnet 57073" width="100%" />
 </p>
 
 <p align="center">
-  <a href="https://www.slipsmarket.xyz"><strong>Live App: slipsmarket.xyz</strong></a>
-  &nbsp;·&nbsp;
-  <a href="https://www.slipsmarket.xyz/docs"><strong>Protocol Docs</strong></a>
+  <a href="https://explorer.inkonchain.com/address/0xBC21e7c0dFB00042eb3AED605d91CaaFFcBFd50B"><strong>SlipsVault on Blockscout</strong></a>
   &nbsp;·&nbsp;
   <a href="https://x.com/SlipsMarket"><strong>X: @SlipsMarket</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://robinhoodchain.blockscout.com"><strong>Chain: Robinhood 4663</strong></a>
+  <a href="https://explorer.inkonchain.com"><strong>Chain: Ink Mainnet 57073</strong></a>
   &nbsp;·&nbsp;
-  <strong>Sourcify: 8/8 Exact Match</strong>
+  <strong>xStocks: wNVDAx · wTSLAx · wSPYx</strong>
 </p>
 
 ---
@@ -20,7 +18,7 @@
 
 **Mint stock options and trade them as slips.**
 
-Slips Market is a non-custodial fractional stock option protocol live on **Robinhood Chain (`4663`)**. Each stock option share mints into **1,000 standard zero-tax ERC-20 slips** (`OptionSlipERC20`) backed by 100% solvent 6-decimal USDG reserves, live Black-Scholes keeper pricing, 1-tx ETH or USDG execution, early cash-outs, expiry exercise, and real USDG staking yield.
+Slips Market is a non-custodial fractional xStock option protocol live on **Ink Mainnet (`57073`)**. Each xStock option share (`wNVDAx`, `wTSLAx`, `wSPYx`) mints into **1,000 standard zero-tax ERC-20 slips** (`OptionSlipERC20`) backed by 100% solvent 6-decimal USDG reserves, live Black-Scholes keeper pricing from Ink Uniswap V3 USDG pools, direct USDG settlement (zero swap slippage), early cash-outs, expiry exercise, and real USDG staking yield.
 
 <table width="100%">
   <tr>
@@ -39,8 +37,8 @@ Slips Market is a non-custodial fractional stock option protocol live on **Robin
       <sub><strong>03 · SOLVENT VAULT LP</strong> — 100% max-payout USDG reservation &amp; direct LP withdrawal</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./public/plates/routing-hub.jpeg" alt="4663 Clearing, Staking & MCP Routing Hub" width="100%" /><br/>
-      <sub><strong>04 · 4663 CLEARING &amp; MCP HUB</strong> — Live quotes, 75% USDG staking yield &amp; keyless JSON-RPC</sub>
+      <img src="./public/plates/routing-hub.jpeg" alt="Ink 57073 Clearing, Staking & MCP Routing Hub" width="100%" /><br/>
+      <sub><strong>04 · INK 57073 CLEARING &amp; MCP HUB</strong> — Live quotes, 75% USDG staking yield &amp; keyless JSON-RPC</sub>
     </td>
   </tr>
 </table>
@@ -53,13 +51,13 @@ Slips are standard ERC-20 tokens in your wallet, but expiring options behave dif
 
 | Venue | How It Works | Why / When to Use It |
 | --- | --- | --- |
-| **Slips Market (`SlipsVault`)** — *Primary Venue* | Buy with USDG or 1-tx ETH (`SwapRouter02`), cash out early (`4%` spread, `15m` cooldown), or exercise ITM at expiry directly against `SlipsVault`. | Always tracks live `4663` stock prices and time decay via the on-chain keeper, preventing stale AMM arbitrage and guaranteeing 100% solvent USDG payouts. |
-| **Standard Slip/USDG AMM Pool** — *Not Default* | Two-sided 50/50 Slip + USDG constant-product pool on a DEX. | Avoided by design: stale AMM prices get arbitraged whenever NVDA/TSLA/MSTR move, and two-sided LPs lose 100% of USDG if an option expires OTM at `$0`. |
+| **Slips Market (`SlipsVault`)** — *Primary Venue* | Buy directly with 6-decimal USDG (zero swap slippage on Ink), cash out early (`4%` spread, `15m` cooldown), or exercise ITM at expiry directly against `SlipsVault`. | Always tracks live Ink (`57073`) xStock V3 USDG pool prices and time decay via the on-chain keeper, preventing stale AMM arbitrage and guaranteeing 100% solvent USDG payouts. |
+| **Standard Slip/USDG AMM Pool** — *Not Default* | Two-sided 50/50 Slip + USDG constant-product pool on a DEX. | Avoided by design: stale AMM prices get arbitraged whenever `wNVDAx`/`wTSLAx`/`wSPYx` move, and two-sided LPs lose 100% of USDG if an option expires OTM at `$0`. |
 | **Single-Sided Uniswap V3 Asks** — *Optional* | Holders or Mode B minters deposit **only slip tokens** into a concentrated V3 range above current price (zero USDG LP deposited). | Enables secondary discovery on Uniswap V3 &amp; external DEXs with zero USDG LP risk while `SlipsVault` acts as the guaranteed cash-out and expiry floor. |
 
 ### Dual-Mode Collateral Isolation & Yield
 
-- **Mode A (Canonical Vault LP):** Retail buys execute directly against `SlipsVault` with capped ~3x spreads so 100% of maximum USDG payout is reserved on-chain.
+- **Mode A (Canonical Vault LP):** Retail buys execute directly in USDG against `SlipsVault` with capped ~3x spreads so 100% of maximum USDG payout is reserved on-chain.
 - **Mode B (Permissionless Self-Backed Mint Strikes):** Anyone can deploy custom strikes via `SlipsFactory.createTranche`, minting slips on the **Mint** tab against 100% isolated USDG collateral without touching canonical LP — earning **25%** of all USDG protocol fees generated on that tranche.
 - **Real USDG Staking Yield (`/stake`):** **75%** of all protocol fees route directly to `SlipsStaking` in 6-decimal USDG (zero lockup), paired with automatic trading fee discounts at `1M` (`15%`), `5M` (`30%`), and `10M` (`50%`).
 - **Live API & Agent Surface:** Keyless REST endpoints (`/api/chain-status`, `/api/markets`, `/api/quote`, `/api/staking`, `/api/proof.json`) and a JSON-RPC 2.0 MCP server at `/api/mcp`.
@@ -79,34 +77,42 @@ Slips are standard ERC-20 tokens in your wallet, but expiring options behave dif
 
 ---
 
-## Verified `4663` Contract Registry
+## Verified Ink Mainnet (`57073`) Contract Registry
 
-All core v2 contracts and all 5 canonical `OptionSlipERC20` tokens are deployed on **Robinhood Chain (`4663`)** (`RPC: https://rpc.mainnet.chain.robinhood.com`) and verified **8/8 Exact Match** on Sourcify &amp; Blockscout:
+All core v2 contracts and all 5 canonical `OptionSlipERC20` tokens are deployed on **Ink Mainnet (`57073`)** (`RPC: https://rpc-gel.inkonchain.com`, `Explorer: https://explorer.inkonchain.com`):
 
 ### Core Protocol Contracts
 
 | Contract | Address | Role |
 | --- | --- | --- |
-| `SlipsFactory` | [`0x65c2e96A2d3CcF992572116DBe8607eab77b98fC`](https://robinhoodchain.blockscout.com/address/0x65c2e96A2d3CcF992572116DBe8607eab77b98fC) | Deploys canonical and permissionless Mode B `OptionSlipERC20` tranches |
-| `SlipsVault` | [`0x4d238c5832E63618b592BF491314d6571f1D9570`](https://robinhoodchain.blockscout.com/address/0x4d238c5832E63618b592BF491314d6571f1D9570) | Holds LP USDG reserves, isolated writer collateral, 1-tx ETH buys, early cash-outs, and expiry payouts |
-| `SlipsStaking` | [`0x13cA0dD3457F0E7FaB506DD8DCE5270496eb35e2`](https://robinhoodchain.blockscout.com/address/0x13cA0dD3457F0E7FaB506DD8DCE5270496eb35e2) | Streams 75% of protocol fees in real USDG and enforces `1M / 5M / 10M` fee discounts |
-| `USDG` (6 dec) | [`0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`](https://robinhoodchain.blockscout.com/address/0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168) | Settlement stablecoin for reserves, collateral, and yield |
-| `WETH` (18 dec) | [`0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73`](https://robinhoodchain.blockscout.com/address/0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73) | Auto-routed via `SwapRouter02` for 1-tx ETH buys |
-| `SwapRouter02` | [`0xCaf681a66D020601342297493863E78C959E5cb2`](https://robinhoodchain.blockscout.com/address/0xCaf681a66D020601342297493863E78C959E5cb2) | 0.01% WETH/USDG swap router used by `buySlipsWithEth` |
+| `SlipsFactory` | [`0xF265b5F49AEaE801f3525e4B4Ed7AE22aFA92e27`](https://explorer.inkonchain.com/address/0xF265b5F49AEaE801f3525e4B4Ed7AE22aFA92e27) | Deploys canonical and permissionless Mode B `OptionSlipERC20` tranches |
+| `SlipsVault` | [`0xBC21e7c0dFB00042eb3AED605d91CaaFFcBFd50B`](https://explorer.inkonchain.com/address/0xBC21e7c0dFB00042eb3AED605d91CaaFFcBFd50B) | Holds LP USDG reserves, isolated writer collateral, direct USDG buys, early cash-outs, and expiry payouts |
+| `SlipsStaking` | [`0x1d08e89e138768101251Dfc3F0DEDF5A728948Ba`](https://explorer.inkonchain.com/address/0x1d08e89e138768101251Dfc3F0DEDF5A728948Ba) | Streams 75% of protocol fees in real USDG and enforces `1M / 5M / 10M` fee discounts |
+| `USDG` (6 dec) | [`0xe343167631d89B6Ffc58B88d6b7fB0228795491D`](https://explorer.inkonchain.com/address/0xe343167631d89B6Ffc58B88d6b7fB0228795491D) | Settlement stablecoin for reserves, direct buys, collateral, and staking yield |
+| `WETH` (18 dec) | [`0x4200000000000000000000000000000000000006`](https://explorer.inkonchain.com/address/0x4200000000000000000000000000000000000006) | Canonical OP-stack wrapped ETH |
+| `SwapRouter02` | [`0x177778F19E89dD1012BdBe603F144088A95C4B53`](https://explorer.inkonchain.com/address/0x177778F19E89dD1012BdBe603F144088A95C4B53) | Uniswap V3 router on Ink (direct USDG settlement is default on Ink) |
 
-### Canonical `OptionSlipERC20` Tokens
+### Ink xStock Underlyings & Live V3 USDG Pools (`0.05%` fee)
+
+| Ticker | xStock Token (18 dec) | Live V3 USDG Pool |
+| --- | --- | --- |
+| `NVDA` (`wNVDAx`) | [`0xa8ddb5Cd96b5222AFe198316E9A57CAA642850D5`](https://explorer.inkonchain.com/address/0xa8ddb5Cd96b5222AFe198316E9A57CAA642850D5) | [`0x01951DDb43A451500bfAF652d40C07309fAD4727`](https://explorer.inkonchain.com/address/0x01951DDb43A451500bfAF652d40C07309fAD4727) |
+| `TSLA` (`wTSLAx`) | [`0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171`](https://explorer.inkonchain.com/address/0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171) | [`0x09444CbDfF5CD4437150a1f26865a3Ed85D8ED5E`](https://explorer.inkonchain.com/address/0x09444CbDfF5CD4437150a1f26865a3Ed85D8ED5E) |
+| `SPY` (`wSPYx`) | [`0xE7E553Cd128F0011777323A0b44a7b96EA1CB540`](https://explorer.inkonchain.com/address/0xE7E553Cd128F0011777323A0b44a7b96EA1CB540) | [`0x06fB000Fe9C6505Eb3b2CdF52445d8C7d5690F47`](https://explorer.inkonchain.com/address/0x06fB000Fe9C6505Eb3b2CdF52445d8C7d5690F47) |
+
+### Canonical `OptionSlipERC20` Tokens (30D Expiry: `1800861281`)
 
 | Ticker | Side | Token Contract (Blockscout) | Tranche ID |
 | --- | --- | --- | --- |
-| `cNVDA-142C` | Call | [`0xE91854e3e24d6D9bFbA0c7342D911c0e74eaa022`](https://robinhoodchain.blockscout.com/address/0xE91854e3e24d6D9bFbA0c7342D911c0e74eaa022) | `0xc9a780e9061478797a2f1cb4998c4dcb244d3e574b404ec5c55312b38ffc4a9f` |
-| `pNVDA-130P` | Put | [`0x1A484BAf740f53AF6c16785c40C04B1bD689C7f4`](https://robinhoodchain.blockscout.com/address/0x1A484BAf740f53AF6c16785c40C04B1bD689C7f4) | `0x8c2e09734c8b8cf1dc386bc0399db443d0591ee7a9105d2265e2c4110841f890` |
-| `cTSLA-395C` | Call | [`0xCAfeDbad2C14a1e936D321d33C5633E97F066Eb1`](https://robinhoodchain.blockscout.com/address/0xCAfeDbad2C14a1e936D321d33C5633E97F066Eb1) | `0x31d48caacfdb312c927495bc0c1939db3b3d62b8ea7ed08836f673f80e5418a3` |
-| `pTSLA-360P` | Put | [`0x0b3B0feDBd84A4Ad5222c79B9B2Df1c9b7709E53`](https://robinhoodchain.blockscout.com/address/0x0b3B0feDBd84A4Ad5222c79B9B2Df1c9b7709E53) | `0xd8ba62b71df112f769836942db76d5e6ca54d834fc7a2175a2eb1739b3dd5b0d` |
-| `cMSTR-64C` | Call | [`0xcaad4CB942A7f429580Cc3Dc28d8ae3935D5fd1E`](https://robinhoodchain.blockscout.com/address/0xcaad4CB942A7f429580Cc3Dc28d8ae3935D5fd1E) | `0x86069fb3f3f9e7cfbbf008962ef03171278d2ad179b1ec891844fb12fba74cc` |
+| `cNVDA-145C` | Call | [`0xc1ecbf07e994C66FA44AbE7DBa5B4aDed7b0BEa7`](https://explorer.inkonchain.com/address/0xc1ecbf07e994C66FA44AbE7DBa5B4aDed7b0BEa7) | `0xba7ee5484032980dbd3e302f56809c03e4a386feb386e94cd5a080ac2655e611` |
+| `pNVDA-132P` | Put | [`0x4fA714449BA234E73187Ec8Db01A9950C378490f`](https://explorer.inkonchain.com/address/0x4fA714449BA234E73187Ec8Db01A9950C378490f) | `0x732e08f47b591769ef14837946a11b65fc599753f64f8ecf71872c446682ebe0` |
+| `cTSLA-410C` | Call | [`0x7986e2cEEcD730b6096Ca06916a92Bbe7Ad5D7Ca`](https://explorer.inkonchain.com/address/0x7986e2cEEcD730b6096Ca06916a92Bbe7Ad5D7Ca) | `0x2271c8a4e5c5535d7e1e223ff27f0ab935658a01d98e2a06f33913e4bb79dd54` |
+| `pTSLA-370P` | Put | [`0x861D7F12c105353BE4F0Bdc99348C1aeb58425AA`](https://explorer.inkonchain.com/address/0x861D7F12c105353BE4F0Bdc99348C1aeb58425AA) | `0x3f9f67138ebfb9576e6661ac678ebd942aa4f0eb09e78af9bf8372b4f3e9af14` |
+| `cSPY-760C` | Call | [`0x751f2BA69B8aD5d145748EB03195F7D0F0A725b9`](https://explorer.inkonchain.com/address/0x751f2BA69B8aD5d145748EB03195F7D0F0A725b9) | `0x0ff5eb77689452e02ecab123934c87fb8944774762f4db3467e8c288b02c0141` |
 
 ---
 
-## Local Development & Foundry Tests
+## Local Development, Keeper & Foundry Tests
 
 ### Frontend & API (Next.js 16 + TypeScript)
 
@@ -123,6 +129,12 @@ npm run lint
 npm run build
 ```
 
+### Automated Quote & Settlement Keeper
+
+```bash
+node scripts/slips-keeper.mjs --dry-run
+```
+
 ### Smart Contracts (Foundry)
 
 ```bash
@@ -134,8 +146,9 @@ forge test
 ```text
 ├── contracts/          # Foundry Solidity v2 contracts, deployment scripts & unit/fork tests
 ├── public/             # Pixel-brutalist SVG banner & isometric voxel plates
+├── scripts/            # Ink Mainnet (57073) V3 xStock quote & settlement keeper
 └── src/
     ├── app/            # Next.js App Router pages (/, /desk, /stake, /docs) & API routes
     ├── components/     # Daylight pixel-brutalist UI, trade drawer, wallet picker & docs
-    └── lib/            # Compiled v2 ABIs, Black-Scholes pricer, 4663 adapter & EIP-6963 client
+    └── lib/            # Compiled v2 ABIs, Black-Scholes pricer, Ink 57073 adapter & EIP-6963 client
 ```

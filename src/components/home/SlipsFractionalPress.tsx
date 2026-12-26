@@ -76,7 +76,7 @@ export function SlipsFractionalPress({
           : spotUsd !== null
             ? `1.00 ${sym} ($${spotUsd.toFixed(2)})`
             : "100% RESERVED IN USDG",
-      detail: `Every call and put slip is 100% solvency-capped inside SlipsVault on Chain 4663. Mode A buys reserve LP USDG automatically; Mode B writers lock isolated USDG collateral to mint 1,000 ${
+      detail: `Every call and put slip is 100% solvency-capped inside SlipsVault on Ink Mainnet (57073). Mode A buys reserve LP USDG automatically; Mode B minters lock isolated USDG collateral to mint 1,000 ${
         slipTicker ?? "ERC-20"
       } slips per share.`,
     },
@@ -94,12 +94,12 @@ export function SlipsFractionalPress({
     },
     {
       key: "settlement",
-      label: "4663 SETTLEMENT",
+      label: "INK SETTLEMENT",
       metricLabel: "PRE-EXPIRY EXIT OR EXERCISE",
       metricValue:
         activeSlip !== null
           ? `${activeSlip.expiryLabel} · K $${activeSlip.strike.toFixed(0)}`
-          : "CHAIN ID 4663",
+          : "INK MAINNET 57073",
       detail:
         "Trade and cash out early directly against SlipsVault at live keeper-synced quotes (4% spread, 15m cooldown), transfer ERC-20 slips freely or place optional single-sided V3 asks, or exercise ITM after expiry for locked USDG payout.",
     },
@@ -128,7 +128,7 @@ export function SlipsFractionalPress({
           </div>
           <div className="font-mono text-[11.5px] text-[#525866] max-w-[380px]">
             Standard options trap capital inside whole-lot contracts. The Slips
-            Market press stamps one Robinhood Chain share into 1,000 liquid
+            Market press stamps one Ink Mainnet xStock share into 1,000 liquid
             ERC-20 option slips.
           </div>
         </div>
@@ -139,7 +139,7 @@ export function SlipsFractionalPress({
           <div className="lg:col-span-5 space-y-5">
             <div className="border border-[#111318] bg-[#FFFFFF] p-4 sm:p-5">
               <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#525866]">
-                LIVE CONVERSION RATIO · ROBINHOOD CHAIN 4663
+                LIVE CONVERSION RATIO · INK MAINNET (57073)
               </div>
               <div className="mt-2 flex flex-wrap items-baseline gap-2 font-mono">
                 <span className="text-[20px] sm:text-[22px] font-semibold text-[#111318]">
@@ -153,7 +153,7 @@ export function SlipsFractionalPress({
               <p className="mt-3 text-[14px] text-[#525866] leading-relaxed">
                 {spotUsd !== null && slipPrice !== null && slipTicker ? (
                   <>
-                    At live 4663 spot{" "}
+                    At live Ink 57073 spot{" "}
                     <strong className="font-mono text-[#111318]">
                       <Odometer value={`$${spotUsd.toFixed(2)}`} />
                     </strong>
@@ -165,8 +165,8 @@ export function SlipsFractionalPress({
                     <strong className="font-mono text-[#0E9F6E]">
                       <Odometer value={`$${slipPrice.toFixed(4)}`} />
                     </strong>
-                    — making stock option exposure buyable with native ETH or
-                    USDG down to sub-cent sizing in any EVM wallet.
+                    — making xStock option exposure buyable directly in USDG
+                    down to sub-cent sizing in any EVM wallet.
                   </>
                 ) : (
                   "One full option share mints 1,000 fungible ERC-20 option slips tradeable down to sub-cent sizing in any EVM wallet."
@@ -225,7 +225,7 @@ export function SlipsFractionalPress({
                 disabled={!activeSlip}
                 className="px-4 py-2.5 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-40 border border-[#111318] font-mono text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#111318] cursor-pointer"
               >
-                TRADE SLIPS ON 4663
+                TRADE SLIPS ON INK
               </button>
               <Link
                 href={`/desk?symbol=${encodeURIComponent(sym)}`}
@@ -263,7 +263,7 @@ export function SlipsFractionalPress({
                   <Decode
                     as="span"
                     speed={22}
-                    text="01 · USDG / ETH IN"
+                    text="01 · USDG IN"
                     className="font-mono text-[10px] font-semibold uppercase text-[#111318]"
                   />
                 </div>
@@ -296,7 +296,7 @@ export function SlipsFractionalPress({
               {/* Mobile Legend Row */}
               <div className="sm:hidden mt-2 grid grid-cols-3 gap-1.5 font-mono text-[9px] font-semibold uppercase">
                 <div className="border border-[#111318] bg-[#F2F3F5] px-1.5 py-1 text-center">
-                  01 ETH / USDG
+                  01 USDG IN
                 </div>
                 <div className="border border-[#111318] bg-[#9482FF] text-[#FFFFFF] px-1.5 py-1 text-center">
                   02 VAULT DIE

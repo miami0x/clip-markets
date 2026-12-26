@@ -25,8 +25,8 @@ const MECHANIC_STEPS = [
   {
     num: "01",
     tag: "MODE A · BUY",
-    title: "1-Click ETH or USDG Entry",
-    desc: "Buy live OptionSlipERC20 tokens directly from SlipsVault using USDG or native ETH (auto-swapped through Robinhood Chain SwapRouter02 on the 0.01% WETH/USDG pool).",
+    title: "Direct USDG Settlement",
+    desc: "Buy live OptionSlipERC20 tokens directly from SlipsVault using 6-decimal USDG on Ink Mainnet (57073) with zero swap slippage and instant solvency reservation.",
     formulaA: "Slips_out = netUSDG × 1e20 / markPriceE8",
     formulaB: "Fee = 0.40% (up to 50% off for stakers)",
   },
@@ -151,7 +151,7 @@ export function SlipsMechanicsTour({
             </div>
             <Decode
               as="h2"
-              text="FROM ETH TO *ERC-20 OPTION SLIP.*"
+              text="FROM USDG TO *ERC-20 OPTION SLIP.*"
               className="font-pixel text-[24px] sm:text-[36px] leading-[1.08] text-[#111318] mt-1.5 uppercase"
             />
           </div>
@@ -336,8 +336,8 @@ export function SlipsMechanicsTour({
                   <PayoffChart quote={liveQuote} />
                 ) : (
                   <div className="border border-[#111318] bg-[#FFFFFF] p-8 text-center font-mono text-[12px] text-[#525866]">
-                    Live 4663 payoff curve unavailable until upstream DEX quotes
-                    load.
+                    Live Ink (57073) payoff curve unavailable until on-chain V3
+                    xStock quotes load.
                   </div>
                 )}
               </div>

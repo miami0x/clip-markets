@@ -7,7 +7,7 @@ import { ClearingDeskApp } from "@/components/ClearingDeskApp";
 export const metadata: Metadata = {
   title: "Clearing Desk — Slips Market",
   description:
-    "Live Black-Scholes fractional option slip pricer, interactive payoff curve, Greeks strip, and live Robinhood Chain (4663) ETH & USDG execution.",
+    "Live Black-Scholes fractional xStock option slip pricer, interactive payoff curve, Greeks strip, and direct USDG execution on Ink Mainnet (57073).",
 };
 
 async function loadDeskData() {
@@ -83,7 +83,7 @@ function DeskFallback() {
             <span className="text-[#7C69FF]">SLIPS</span> MARKET.
           </span>
           <span className="font-mono text-[11px] text-[#525866]">
-            4663 · LOADING CLEARING DESK…
+            INK 57073 · LOADING CLEARING DESK…
           </span>
         </div>
       </header>

@@ -192,14 +192,14 @@ export interface MintCalldataPreview {
     initialSpotE8: string;
   };
   calldata: `0x${string}`;
-  executionMode: "live-onchain-4663";
+  executionMode: "live-onchain-57073";
 }
 
 export interface Eip712MintIntent {
   domain: {
     name: "Slips Market";
     version: "1";
-    chainId: 4663;
+    chainId: 57073;
     verifyingContract: `0x${string}`;
   };
   primaryType: "MintIntent";
@@ -224,8 +224,8 @@ export interface Eip712MintIntent {
 }
 
 export interface ChainStatus {
-  chainId: 4663;
-  networkName: "Robinhood Chain";
+  chainId: 57073;
+  networkName: "Ink Mainnet";
   rpcUrl: string;
   blockNumber: number;
   blockTimestamp: number;
@@ -237,8 +237,8 @@ export interface ChainStatus {
 }
 
 export interface MarketsPayload {
-  chainId: 4663;
-  executionMode: "live-onchain-4663";
+  chainId: 57073;
+  executionMode: "live-onchain-57073";
   contracts: {
     slipsFactory: `0x${string}`;
     slipsVault: `0x${string}`;
@@ -261,7 +261,7 @@ export interface QuoteResponse {
   matchingOnChainTranche: OnChainTranche | null;
   calldataPreview: MintCalldataPreview;
   eip712Intent: Eip712MintIntent;
-  executionMode: "live-onchain-4663";
+  executionMode: "live-onchain-57073";
   generatedAt: string;
 }
 

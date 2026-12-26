@@ -12,7 +12,7 @@ interface SlipsRoutingHubProps {
 
 type ToolPresetKey =
   | "get_chain_status"
-  | "list_robinhood_stock_markets"
+  | "list_ink_stock_markets"
   | "price_option_slip";
 
 export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
@@ -25,7 +25,7 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [httpStatus, setHttpStatus] = useState<number | null>(null);
   const [outputText, setOutputText] = useState<string>(
-    "// Ready to query live POST /api/mcp (JSON-RPC 2.0) on Robinhood Chain 4663..."
+    "// Ready to query live POST /api/mcp (JSON-RPC 2.0) on Ink Mainnet (57073)..."
   );
   const [copied, setCopied] = useState(false);
 
@@ -40,7 +40,7 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
           ? {
               symbol: "NVDA",
               side: "call",
-              strike: nvdaTranche?.strike ?? 142,
+              strike: nvdaTranche?.strike ?? 145,
               expiryDays: 30,
               ivPct: nvdaTranche?.ivPct ?? 58,
               shares: 1,
@@ -70,7 +70,7 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
         const data = await res.json();
         const structured = data?.result?.structuredContent;
 
-        if (tool === "list_robinhood_stock_markets" && structured?.markets) {
+        if (tool === "list_ink_stock_markets" && structured?.markets) {
           const concise = {
             chainId: structured.chainId,
             executionMode: structured.executionMode,
@@ -193,8 +193,8 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
             />
           </div>
           <p className="font-mono text-[12px] text-[#525866] max-w-[440px]">
-            One clearing hub connects retail EVM wallets, SwapRouter02 WETH/USDG
-            liquidity, and autonomous agents querying live 4663 options via
+            One clearing hub connects retail EVM wallets, Ink V3 xStock/USDG
+            price feeds, and autonomous agents querying live 57073 options via
             keyless JSON-RPC 2.0 MCP.
           </p>
         </div>
@@ -214,7 +214,7 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
               />
 
               <div className="flex items-center justify-between px-2 pb-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#525866]">
-                <span>FIG 05 // 4663 MULTI-RAIL ROUTING HUB</span>
+                <span>FIG 05 // INK 57073 MULTI-RAIL ROUTING HUB</span>
                 <span className="text-[#111318] font-semibold">
                   JSON-RPC 2.0
                 </span>
@@ -244,10 +244,10 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
               <div className="border border-[#111318] bg-[#F2F3F5] p-3">
                 <div className="flex items-center gap-1.5 font-semibold text-[#7C69FF]">
                   <span className="w-2 h-2 bg-[#9482FF]" />
-                  ETH ROUTE &amp; ERC-20
+                  USDG &amp; ERC-20
                 </div>
                 <div className="text-[#525866] mt-1">
-                  0.01% WETH/USDG swap-in + optional single-sided V3 asks
+                  Direct USDG settlement + optional single-sided V3 asks
                 </div>
               </div>
               <div className="border border-[#111318] bg-[#B8F83B]/30 p-3">
@@ -333,8 +333,8 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
                       label: "get_chain_status",
                     },
                     {
-                      key: "list_robinhood_stock_markets",
-                      label: "list_robinhood_stock_markets",
+                      key: "list_ink_stock_markets",
+                      label: "list_ink_stock_markets",
                     },
                     {
                       key: "price_option_slip",
@@ -366,7 +366,7 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
                 <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#111318]/20 font-mono text-[10px] text-[#525866]">
                   <span>
                     {running
-                      ? `Executing ${activeTool} against Chain 4663…`
+                      ? `Executing ${activeTool} against Ink (57073)…`
                       : `Live response · tools/call → ${activeTool}`}
                   </span>
                   <button

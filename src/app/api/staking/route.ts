@@ -1,7 +1,7 @@
 import { connection, NextResponse } from "next/server";
 import { SLIPS_CONTRACTS } from "@/lib/contracts/abis";
 import {
-  ROBINHOOD_CHAIN_ID,
+  INK_CHAIN_ID,
   slipsProtocolAdapter,
   UpstreamUnavailableError,
 } from "@/lib/protocol/adapter";
@@ -17,8 +17,8 @@ export async function GET() {
 
     return NextResponse.json(
       {
-        chainId: ROBINHOOD_CHAIN_ID,
-        executionMode: "live-onchain-4663",
+        chainId: INK_CHAIN_ID,
+        executionMode: "live-onchain-57073",
         contracts: {
           slipsStaking: SLIPS_CONTRACTS.slipsStaking,
           slipsVault: SLIPS_CONTRACTS.slipsVault,
@@ -66,13 +66,13 @@ export async function GET() {
       err instanceof UpstreamUnavailableError ? err.statusCode : 503;
     return NextResponse.json(
       {
-        chainId: ROBINHOOD_CHAIN_ID,
-        executionMode: "live-onchain-4663",
+        chainId: INK_CHAIN_ID,
+        executionMode: "live-onchain-57073",
         status: "unavailable",
         error:
           err instanceof Error
             ? err.message
-            : "Unable to read SlipsStaking state on Chain 4663",
+            : "Unable to read SlipsStaking state on Ink Mainnet (57073)",
       },
       { status: statusCode }
     );

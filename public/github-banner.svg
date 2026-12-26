@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Slips Market — Fractional ERC-20 Stock Option Slips on Robinhood Chain 4663">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Slips Market — Fractional ERC-20 xStock Option Slips on Ink Mainnet 57073">
   <defs>
     <pattern id="daylight-grid" width="24" height="24" patternUnits="userSpaceOnUse">
       <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#DFE3EC" stroke-width="1"/>
@@ -18,14 +18,14 @@
   <!-- Top Dark Telemetry Strip -->
   <rect x="24" y="22" width="1148" height="44" fill="#111318"/>
   <rect x="44" y="38" width="12" height="12" fill="#B8FF2C"/>
-  <text x="66" y="49" fill="#FFFFFF" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700" letter-spacing="1.6">ROBINHOOD CHAIN · 4663</text>
+  <text x="66" y="49" fill="#FFFFFF" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700" letter-spacing="1.6">INK MAINNET · 57073</text>
 
-  <!-- Sourcify Verified Violet Pill in Header -->
-  <rect x="310" y="32" width="218" height="24" fill="#7B61FF"/>
-  <text x="419" y="48" text-anchor="middle" fill="#FFFFFF" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="1.2">8/8 SOURCIFY VERIFIED</text>
+  <!-- Ink xStocks Violet Pill in Header -->
+  <rect x="278" y="32" width="236" height="24" fill="#7B61FF"/>
+  <text x="396" y="48" text-anchor="middle" fill="#FFFFFF" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="1.2">XSTOCKS · V3 USDG POOLS</text>
 
   <!-- Right Header Tag -->
-  <text x="1152" y="49" text-anchor="end" fill="#B8FF2C" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="700" letter-spacing="1.4">SLIPSMARKET.XYZ · @SLIPSMARKET</text>
+  <text x="1152" y="49" text-anchor="end" fill="#B8FF2C" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="700" letter-spacing="1.4">EXPLORER.INKONCHAIN.COM · @SLIPSMARKET</text>
 
   <!-- Left Content Area -->
   <!-- Acid Lime Accent Bar -->
@@ -37,13 +37,13 @@
 
   <!-- Core Value Proposition Subtitle -->
   <text x="76" y="170" fill="#111318" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="16" font-weight="700" letter-spacing="1.5">1 SHARE = 1,000 FRACTIONAL OPTION SLIPS</text>
-  <text x="76" y="196" fill="#525866" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13.5" font-weight="500">Zero-tax ERC-20 stock option slips backed by 100% solvent USDG reserves.</text>
+  <text x="76" y="196" fill="#525866" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13.5" font-weight="500">Zero-tax ERC-20 xStock option slips backed by 100% solvent USDG reserves on Ink.</text>
 
   <!-- Bottom Feature Pills -->
   <!-- Pill 1: Acid Lime -->
   <rect x="52" y="226" width="212" height="34" fill="#111318"/>
   <rect x="48" y="222" width="212" height="34" fill="#B8FF2C" stroke="#111318" stroke-width="2"/>
-  <text x="154" y="244" text-anchor="middle" fill="#111318" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="800" letter-spacing="0.8">1-TX ETH OR USDG BUYS</text>
+  <text x="154" y="244" text-anchor="middle" fill="#111318" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="800" letter-spacing="0.8">DIRECT USDG EXECUTION</text>
 
   <!-- Pill 2: Violet -->
   <rect x="278" y="226" width="224" height="34" fill="#111318"/>
@@ -88,6 +88,6 @@
 
     <!-- Footer Caption inside Graphic Box -->
     <rect x="0" y="150" width="228" height="26" fill="#111318"/>
-    <text x="114" y="167" text-anchor="middle" fill="#B8FF2C" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="1.2">NVDA · TSLA · MSTR SLIPS</text>
+    <text x="114" y="167" text-anchor="middle" fill="#B8FF2C" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="1.0">wNVDAx · wTSLAx · wSPYx</text>
   </g>
 </svg>

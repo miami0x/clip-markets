@@ -7,7 +7,7 @@ import { StakeApp } from "@/components/StakeApp";
 export const metadata: Metadata = {
   title: "Stake & Real USDG Yield — Slips Market",
   description:
-    "Stake on Robinhood Chain (4663) to earn 75% of Slips Market protocol fees in real USDG and unlock up to 50% automatic fee discounts.",
+    "Stake on Ink Mainnet (57073) to earn 75% of Slips Market protocol fees in real USDG and unlock up to 50% automatic fee discounts.",
 };
 
 async function LiveStakePage() {
@@ -39,7 +39,7 @@ function StakeFallback() {
             <span className="text-[#7C69FF]">SLIPS</span> MARKET.
           </span>
           <span className="font-mono text-[11px] text-[#525866]">
-            4663 · LOADING STAKING YIELD…
+            INK 57073 · LOADING STAKING YIELD…
           </span>
         </div>
       </header>

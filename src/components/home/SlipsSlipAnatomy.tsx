@@ -7,7 +7,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowUpRight } from "lucide-react";
 import type { ReferenceTranche } from "@/lib/protocol/types";
 import { SLIPS_CONTRACTS } from "@/lib/contracts/abis";
-import { truncateAddress } from "@/lib/wallet/robinhoodWallet";
+import { truncateAddress } from "@/lib/wallet/inkWallet";
 import { Decode } from "@/components/motion/Decode";
 import { Odometer } from "@/components/motion/Odometer";
 import { ScrollHalftonePlate } from "@/components/motion/ScrollHalftonePlate";
@@ -99,7 +99,7 @@ export function SlipsSlipAnatomy({
 
   const bracket = LAYER_BRACKETS[activeLayer] ?? LAYER_BRACKETS[0];
   const sym = activeSlip?.symbol ?? "NVDA";
-  const ticker = activeSlip?.slipTicker ?? "cNVDA-142C";
+  const ticker = activeSlip?.slipTicker ?? "cNVDA-145C";
   const spotStr = activeSlip ? `$${activeSlip.spotUsd.toFixed(2)}` : "N/A";
   const strikeStr = activeSlip ? `$${activeSlip.strike.toFixed(2)}` : "N/A";
   const fairSlipStr = activeSlip
@@ -114,7 +114,7 @@ export function SlipsSlipAnatomy({
       num: "01",
       tag: "ERC-20 SHELL",
       title: "Zero-Tax Standard Token Wrapper",
-      desc: `Every minted slip (${ticker}) conforms strictly to OpenZeppelin ERC-20 with zero transfer tax and zero hooks. Trade directly on SlipsVault, custody in MetaMask, Rabby, or Robinhood Wallet, or list optional single-sided Uniswap V3 asks while SlipsVault guarantees the cash-out floor.`,
+      desc: `Every minted slip (${ticker}) conforms strictly to OpenZeppelin ERC-20 with zero transfer tax and zero hooks. Trade directly on SlipsVault, custody in MetaMask, Rabby, or Coinbase Wallet, or list optional single-sided Uniswap V3 asks while SlipsVault guarantees the cash-out floor.`,
       readout: (
         <div className="mt-3 flex flex-wrap items-center gap-2 font-mono text-[11px]">
           <span className="px-2 py-0.5 bg-[#111318] text-[#B8F83B] font-semibold">
@@ -135,7 +135,7 @@ export function SlipsSlipAnatomy({
       num: "02",
       tag: "STRIKE & EXPIRY CORE",
       title: "Live On-Chain & Black-Scholes Pricing",
-      desc: "Each slip encodes an immutable strike (8-decimal uint256) and block.timestamp expiry. Quotes track live Robinhood Chain 4663 spot prices with built-in staleness guards.",
+      desc: "Each slip encodes an immutable strike (8-decimal uint256) and block.timestamp expiry. Quotes track live Ink Mainnet (57073) xStock V3 pool prices with built-in staleness guards.",
       readout: (
         <div className="mt-3 grid grid-cols-3 border border-[#111318] bg-[#F2F3F5] divide-x divide-[#111318] font-mono text-[11px]">
           <div className="p-2">
@@ -163,7 +163,7 @@ export function SlipsSlipAnatomy({
       num: "03",
       tag: "1:1,000 FRACTIONAL MATH",
       title: "Sub-Cent Retail Sizing & Solvency",
-      desc: "One option share equals 1,000 slips, cutting minimum ticket size by 1,000x while keeping 100% of maximum USDG payout reserved inside SlipsVault on Chain 4663.",
+      desc: "One option share equals 1,000 slips, cutting minimum ticket size by 1,000x while keeping 100% of maximum USDG payout reserved inside SlipsVault on Ink Mainnet (57073).",
       readout: (
         <div className="mt-3 border border-[#111318] bg-[#F2F3F5] px-3 py-2 font-mono text-[11px] flex flex-wrap items-center justify-between gap-2">
           <span className="text-[#525866]">SOLVENCY BACKING:</span>
@@ -173,13 +173,13 @@ export function SlipsSlipAnatomy({
     },
     {
       num: "04",
-      tag: "4663 SETTLEMENT PINS",
+      tag: "INK 57073 SETTLEMENT PINS",
       title: "Live SlipsVault & SlipsStaking Router",
-      desc: "Buy in 1 click with ETH (via SwapRouter02) or USDG, exit early via cashOutSlips, or exercise after settlement. Protocol fees stream 25% to tranche creators and 75% in real USDG to SlipsStaking.",
+      desc: "Buy directly in USDG (zero swap slippage), exit early via cashOutSlips, or exercise after settlement. Protocol fees stream 25% to tranche creators and 75% in real USDG to SlipsStaking.",
       readout: (
         <div className="mt-3 border border-[#111318] bg-[#111318] text-[#B8F83B] px-3 py-2 font-mono text-[11px] flex items-center justify-between gap-2">
           <span>SlipsVault ({truncateAddress(SLIPS_CONTRACTS.slipsVault)})</span>
-          <span className="text-[#FFFFFF] shrink-0">CHAIN 4663</span>
+          <span className="text-[#FFFFFF] shrink-0">INK 57073</span>
         </div>
       ),
     },
@@ -210,7 +210,7 @@ export function SlipsSlipAnatomy({
           </div>
           <p className="font-mono text-[12px] text-[#FFFFFF]/90 max-w-[430px]">
             Scroll or select any cartridge layer to inspect how an ERC-20 option
-            slip encapsulates solvency reserves, live quotes, and 4663
+            slip encapsulates solvency reserves, live quotes, and Ink 57073
             settlement pins.
           </p>
         </div>

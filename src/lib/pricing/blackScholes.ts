@@ -218,7 +218,7 @@ export function priceOptionSlip(input: PriceOptionInput): OptionQuote {
       ? {
           amount: shares,
           unit: cleanSymbol,
-          assetLabel: `${cleanSymbol} (4663 RWA)`,
+          assetLabel: `${cleanSymbol} (Ink xStock)`,
           usdValue: shares * spotUsd,
         }
       : {

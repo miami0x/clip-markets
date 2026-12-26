@@ -16,74 +16,110 @@ function parseOptionalAddress(value: string | undefined): `0x${string}` | null {
 }
 
 export const SLIPS_CONTRACTS = {
-  chainId: 4663 as const,
-  explorerBaseUrl: "https://robinhoodchain.blockscout.com",
+  chainId: 57073 as const,
+  explorerBaseUrl: "https://explorer.inkonchain.com",
   slipsFactory: parseAddressOrDefault(
     process.env.NEXT_PUBLIC_SLIPS_FACTORY_ADDRESS,
-    "0x65c2e96A2d3CcF992572116DBe8607eab77b98fC"
+    "0xF265b5F49AEaE801f3525e4B4Ed7AE22aFA92e27"
   ),
   slipsVault: parseAddressOrDefault(
     process.env.NEXT_PUBLIC_SLIPS_VAULT_ADDRESS,
-    "0x4d238c5832E63618b592BF491314d6571f1D9570"
+    "0xBC21e7c0dFB00042eb3AED605d91CaaFFcBFd50B"
   ),
   slipsStaking: parseAddressOrDefault(
     process.env.NEXT_PUBLIC_SLIPS_STAKING_ADDRESS,
-    "0x13cA0dD3457F0E7FaB506DD8DCE5270496eb35e2"
+    "0x1d08e89e138768101251Dfc3F0DEDF5A728948Ba"
   ),
   usdg: parseAddressOrDefault(
     process.env.NEXT_PUBLIC_USDG_ADDRESS,
-    "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"
+    "0xe343167631d89B6Ffc58B88d6b7fB0228795491D"
   ),
   weth: parseAddressOrDefault(
     process.env.NEXT_PUBLIC_WETH_ADDRESS,
-    "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73"
+    "0x4200000000000000000000000000000000000006"
   ),
   swapRouter02: parseAddressOrDefault(
     process.env.NEXT_PUBLIC_SWAP_ROUTER02_ADDRESS,
-    "0xCaf681a66D020601342297493863E78C959E5cb2"
+    "0x177778F19E89dD1012BdBe603F144088A95C4B53"
   ),
   // Optional governance/staking token address once bound on SlipsStaking
   slipsToken: parseOptionalAddress(process.env.NEXT_PUBLIC_SLIPS_TOKEN_ADDRESS),
+  underlyings: {
+    NVDA: {
+      symbol: "NVDA",
+      xStockSymbol: "wNVDAx",
+      name: "NVIDIA xStock (wNVDAx)",
+      token: "0xa8ddb5Cd96b5222AFe198316E9A57CAA642850D5" as `0x${string}`,
+      v3Pool: "0x01951DDb43A451500bfAF652d40C07309fAD4727" as `0x${string}`,
+      poolFee: 500,
+    },
+    TSLA: {
+      symbol: "TSLA",
+      xStockSymbol: "wTSLAx",
+      name: "Tesla xStock (wTSLAx)",
+      token: "0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171" as `0x${string}`,
+      v3Pool: "0x09444CbDfF5CD4437150a1f26865a3Ed85D8ED5E" as `0x${string}`,
+      poolFee: 500,
+    },
+    SPY: {
+      symbol: "SPY",
+      xStockSymbol: "wSPYx",
+      name: "SPDR S&P 500 xStock (wSPYx)",
+      token: "0xE7E553Cd128F0011777323A0b44a7b96EA1CB540" as `0x${string}`,
+      v3Pool: "0x06fB000Fe9C6505Eb3b2CdF52445d8C7d5690F47" as `0x${string}`,
+      poolFee: 500,
+    },
+  },
   seededTranches: [
     {
-      symbol: "cNVDA-142C",
+      symbol: "cNVDA-145C",
       underlyingSymbol: "NVDA",
+      xStockSymbol: "wNVDAx",
       side: "call" as const,
       trancheId:
-        "0xc9a780e9061478797a2f1cb4998c4dcb244d3e574b404ec5c55312b38ffc4a9f" as `0x${string}`,
-      slipToken: "0xE91854e3e24d6D9bFbA0c7342D911c0e74eaa022" as `0x${string}`,
+        "0xba7ee5484032980dbd3e302f56809c03e4a386feb386e94cd5a080ac2655e611" as `0x${string}`,
+      slipToken: "0xc1ecbf07e994C66FA44AbE7DBa5B4aDed7b0BEa7" as `0x${string}`,
+      expiry: 1800861281,
     },
     {
-      symbol: "pNVDA-130P",
+      symbol: "pNVDA-132P",
       underlyingSymbol: "NVDA",
+      xStockSymbol: "wNVDAx",
       side: "put" as const,
       trancheId:
-        "0x8c2e09734c8b8cf1dc386bc0399db443d0591ee7a9105d2265e2c4110841f890" as `0x${string}`,
-      slipToken: "0x1A484BAf740f53AF6c16785c40C04B1bD689C7f4" as `0x${string}`,
+        "0x732e08f47b591769ef14837946a11b65fc599753f64f8ecf71872c446682ebe0" as `0x${string}`,
+      slipToken: "0x4fA714449BA234E73187Ec8Db01A9950C378490f" as `0x${string}`,
+      expiry: 1800861281,
     },
     {
-      symbol: "cTSLA-395C",
+      symbol: "cTSLA-410C",
       underlyingSymbol: "TSLA",
+      xStockSymbol: "wTSLAx",
       side: "call" as const,
       trancheId:
-        "0x31d48caacfdb312c927495bc0c1939db3b3d62b8ea7ed08836f673f80e5418a3" as `0x${string}`,
-      slipToken: "0xCAfeDbad2C14a1e936D321d33C5633E97F066Eb1" as `0x${string}`,
+        "0x2271c8a4e5c5535d7e1e223ff27f0ab935658a01d98e2a06f33913e4bb79dd54" as `0x${string}`,
+      slipToken: "0x7986e2cEEcD730b6096Ca06916a92Bbe7Ad5D7Ca" as `0x${string}`,
+      expiry: 1800861281,
     },
     {
-      symbol: "pTSLA-360P",
+      symbol: "pTSLA-370P",
       underlyingSymbol: "TSLA",
+      xStockSymbol: "wTSLAx",
       side: "put" as const,
       trancheId:
-        "0xd8ba62b71df112f769836942db76d5e6ca54d834fc7a2175a2eb1739b3dd5b0d" as `0x${string}`,
-      slipToken: "0x0b3B0feDBd84A4Ad5222c79B9B2Df1c9b7709E53" as `0x${string}`,
+        "0x3f9f67138ebfb9576e6661ac678ebd942aa4f0eb09e78af9bf8372b4f3e9af14" as `0x${string}`,
+      slipToken: "0x861D7F12c105353BE4F0Bdc99348C1aeb58425AA" as `0x${string}`,
+      expiry: 1800861281,
     },
     {
-      symbol: "cMSTR-64C",
-      underlyingSymbol: "MSTR",
+      symbol: "cSPY-760C",
+      underlyingSymbol: "SPY",
+      xStockSymbol: "wSPYx",
       side: "call" as const,
       trancheId:
-        "0x86069fb3f3f09e7cfbbf008962ef03171278d2ad179b1ec891844fb12fba74cc" as `0x${string}`,
-      slipToken: "0xcaad4CB942A7f429580Cc3Dc28d8ae3935D5fd1E" as `0x${string}`,
+        "0x0ff5eb77689452e02ecab123934c87fb8944774762f4db3467e8c288b02c0141" as `0x${string}`,
+      slipToken: "0x751f2BA69B8aD5d145748EB03195F7D0F0A725b9" as `0x${string}`,
+      expiry: 1800861281,
     },
   ],
 } as const;
@@ -4158,5 +4194,44 @@ export const ERC20_METADATA_ABI = [
     stateMutability: "view",
     inputs: [],
     outputs: [{ name: "", type: "uint256" }],
+  },
+] as const;
+
+export const UNISWAP_V3_POOL_ABI = [
+  {
+    type: "function",
+    name: "slot0",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "sqrtPriceX96", type: "uint160" },
+      { name: "tick", type: "int24" },
+      { name: "observationIndex", type: "uint16" },
+      { name: "observationCardinality", type: "uint16" },
+      { name: "observationCardinalityNext", type: "uint16" },
+      { name: "feeProtocol", type: "uint8" },
+      { name: "unlocked", type: "bool" },
+    ],
+  },
+  {
+    type: "function",
+    name: "token0",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "address" }],
+  },
+  {
+    type: "function",
+    name: "token1",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "address" }],
+  },
+  {
+    type: "function",
+    name: "fee",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint24" }],
   },
 ] as const;

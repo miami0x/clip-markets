@@ -53,7 +53,7 @@ export function KineticMarketRibbon({ markets }: KineticMarketRibbonProps) {
   if (markets.length === 0) {
     return (
       <div className="w-full bg-[#111318] text-[#FFFFFF] border-y border-[#111318] py-3.5 px-5 font-mono text-[11px] uppercase tracking-[0.12em] text-center">
-        CHAIN 4663 LIVE EQUITY RIBBON · AWAITING UPSTREAM DEX FEED
+        INK 57073 LIVE XSTOCK RIBBON · AWAITING ON-CHAIN V3 POOLS
       </div>
     );
   }
@@ -102,7 +102,7 @@ export function KineticMarketRibbon({ markets }: KineticMarketRibbonProps) {
   return (
     <div
       ref={wrapRef}
-      aria-label="Live Robinhood Chain 4663 tokenized equities ticker"
+      aria-label="Live Ink Mainnet 57073 xStocks ticker"
       className="slips-marquee-wrap w-full bg-[#111318] text-[#FFFFFF] border-y border-[#111318] py-3.5 overflow-hidden"
     >
       <div ref={skewRef} className="will-change-transform">

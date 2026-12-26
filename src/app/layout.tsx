@@ -35,21 +35,21 @@ const siteUrl = new URL(rawSiteUrl);
 
 export const metadata: Metadata = {
   metadataBase: siteUrl,
-  title: "Slips Market — Fractional Stock Options as ERC-20 Slips",
+  title: "Slips Market — Fractional xStock Options as ERC-20 Slips on Ink",
   description:
-    "ERC-20 fractional stock option slips on Robinhood Chain (4663). Trade NVDA, TSLA, and MSTR calls & puts at 1,000 slips per share with 1-click ETH or USDG execution.",
+    "ERC-20 fractional xStock option slips on Ink Mainnet (57073). Trade NVDA (wNVDAx), TSLA (wTSLAx), and SPY (wSPYx) calls & puts at 1,000 slips per share with direct USDG settlement.",
   openGraph: {
-    title: "Slips Market — Fractional Stock Options as ERC-20 Slips",
+    title: "Slips Market — Fractional xStock Options as ERC-20 Slips on Ink",
     description:
-      "1 share = 1,000 tradeable ERC-20 slips · Live on Robinhood Chain (4663).",
+      "1 share = 1,000 tradeable ERC-20 slips · Live on Ink Mainnet (57073).",
     type: "website",
     siteName: "Slips Market",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Slips Market — Fractional Stock Options as ERC-20 Slips",
+    title: "Slips Market — Fractional xStock Options as ERC-20 Slips on Ink",
     description:
-      "Trade NVDA, TSLA, and MSTR calls & puts as 1,000 ERC-20 slips per share on Robinhood Chain (4663).",
+      "Trade NVDA, TSLA, and SPY xStock calls & puts as 1,000 ERC-20 slips per share on Ink Mainnet (57073).",
   },
 };
 

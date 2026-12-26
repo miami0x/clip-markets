@@ -25,14 +25,14 @@ import type {
   UnderlyingMarket,
 } from "@/lib/protocol/types";
 import {
-  connectRobinhoodWallet,
-  disconnectRobinhoodWallet,
+  connectInkWallet,
+  disconnectInkWallet,
   fetchUserOpenPositions,
   formatWalletError,
   getEthereumProvider,
   restoreConnectedWallet,
   type UserOpenPosition,
-} from "@/lib/wallet/robinhoodWallet";
+} from "@/lib/wallet/inkWallet";
 import { SLIPS_GITHUB_URL, SLIPS_X_URL } from "@/lib/siteConfig";
 import { TopbarSocialCluster } from "@/components/TopbarSocialCluster";
 import { WalletConnectControl } from "@/components/WalletConnectControl";
@@ -43,12 +43,7 @@ import { Odometer } from "@/components/motion/Odometer";
 const DEFAULT_IV: Record<string, number> = {
   NVDA: 58,
   TSLA: 68,
-  MSTR: 85,
-  COIN: 72,
   SPY: 22,
-  AAPL: 32,
-  GOOGL: 36,
-  AMD: 54,
 };
 
 const EXPIRY_OPTIONS = [7, 14, 30, 60, 90] as const;
@@ -140,7 +135,7 @@ export function ClearingDeskApp({
       ? String(defaultTranche.strike)
       : defaultMarket
         ? String(roundStrikeClean(defaultMarket.priceUsd * 1.05))
-        : "142"
+        : "145"
   );
   const [expiryDays, setExpiryDays] = useState<number>(
     defaultTranche?.expiryDays ?? 30
@@ -392,7 +387,7 @@ export function ClearingDeskApp({
       setWalletNotice(null);
       setWalletConnecting(true);
       try {
-        const res = await connectRobinhoodWallet(preferredRdns);
+        const res = await connectInkWallet(preferredRdns);
         setWalletAddress(res.address);
         setWalletName(res.walletName);
         return res.address;
@@ -407,7 +402,7 @@ export function ClearingDeskApp({
   );
 
   const handleDisconnectWallet = useCallback(() => {
-    disconnectRobinhoodWallet();
+    disconnectInkWallet();
     setWalletAddress(null);
     setWalletName(null);
     setWalletNotice(null);
@@ -582,14 +577,14 @@ export function ClearingDeskApp({
               >
                 <span className="w-2 h-2 bg-[#0E9F6E]" />
                 <span>
-                  4663 · #{chainStatus.blockNumber.toLocaleString("en-US")} ·{" "}
-                  {chainStatus.gasPriceGwei} gwei
+                  INK 57073 · #{chainStatus.blockNumber.toLocaleString("en-US")}{" "}
+                  · {chainStatus.gasPriceGwei} gwei
                 </span>
               </a>
             ) : (
               <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#111318] bg-[#F2F3F5] font-mono text-[11px] text-[#525866]">
                 <span className="w-2 h-2 bg-[#D93838]" />
-                {chainError ? "4663 · unavailable" : "4663 · syncing"}
+                {chainError ? "57073 · unavailable" : "57073 · syncing"}
               </span>
             )}
 
@@ -601,7 +596,7 @@ export function ClearingDeskApp({
               connecting={walletConnecting}
               onConnect={handleConnectWallet}
               onDisconnect={handleDisconnectWallet}
-              connectLabel="Connect 4663"
+              connectLabel="Connect Ink"
               variant="header"
             />
           </div>
@@ -629,8 +624,7 @@ export function ClearingDeskApp({
           <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#FFFFFF]/90">
-                ROBINHOOD CHAIN (4663) · 1 SHARE = 1,000 ERC-20 SLIPS · LIVE
-                EXECUTION
+                INK MAINNET (57073) · 1 SHARE = 1,000 ERC-20 SLIPS · DIRECT USDG
               </div>
               <h1 className="font-pixel text-[22px] sm:text-[28px] leading-tight uppercase mt-0.5">
                 FRACTIONAL OPTION CLEARING DESK
@@ -669,7 +663,7 @@ export function ClearingDeskApp({
             {marketsError && markets.length === 0 && (
               <div className="mb-5 border border-[#D93838] bg-[#FCECEC] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="font-mono text-[12px] text-[#D93838]">
-                  Live Robinhood Chain (4663) stock feeds are currently
+                  Live Ink Mainnet (57073) xStock feeds are currently
                   unavailable ({marketsError}).
                 </div>
                 <button
@@ -693,7 +687,7 @@ export function ClearingDeskApp({
                       MY OPEN POSITIONS
                     </h2>
                     <span className="font-mono text-[10px] px-2 py-0.5 bg-[#7C69FF] text-[#FFFFFF] font-semibold">
-                      {visibleOpenPositions.length} ACTIVE ON 4663
+                      {visibleOpenPositions.length} ACTIVE ON INK
                     </span>
                   </div>
                   <div className="flex items-center gap-3 font-mono text-[11px]">
@@ -858,8 +852,8 @@ export function ClearingDeskApp({
                     <div>
                       <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#B8F83B]">
                         {matchedOnChainTranche
-                          ? "LIVE ON-CHAIN TRANCHE · 4663"
-                          : "BLACK-SCHOLES PRICER · 4663"}
+                          ? "LIVE ON-CHAIN TRANCHE · INK 57073"
+                          : "BLACK-SCHOLES PRICER · INK 57073"}
                       </div>
                       <h2 className="font-pixel text-[17px] leading-tight mt-0.5 uppercase">
                         Trade &amp; Price Ticket
@@ -879,11 +873,12 @@ export function ClearingDeskApp({
                           htmlFor="desk-underlying-select"
                           className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#525866] font-semibold"
                         >
-                          Underlying Stock (4663)
+                          Underlying xStock (Ink 57073)
                         </label>
                         {activeMarket && (
                           <span className="font-mono text-[10.5px] text-[#7C69FF] font-semibold">
-                            {activeMarket.dexId} · {activeMarket.quoteSymbol}
+                            {activeMarket.onChainSymbol ?? activeMarket.symbol}{" "}
+                            · V3 USDG
                           </span>
                         )}
                       </div>
@@ -895,11 +890,12 @@ export function ClearingDeskApp({
                         className="w-full h-10 px-3 border border-[#111318] bg-[#F2F3F5] font-mono text-[13px] font-semibold text-[#111318] focus:outline-none focus:bg-[#FFFFFF]"
                       >
                         {markets.length === 0 ? (
-                          <option value="">Live 4663 feed unavailable</option>
+                          <option value="">Live Ink 57073 feed unavailable</option>
                         ) : (
                           markets.map((m) => (
                             <option key={m.symbol} value={m.symbol}>
-                              {m.symbol} — ${m.priceUsd.toFixed(2)} ({m.dexId})
+                              {m.symbol} ({m.onChainSymbol ?? m.symbol}) — $
+                              {m.priceUsd.toFixed(2)} (V3 USDG)
                             </option>
                           ))
                         )}
@@ -1125,7 +1121,7 @@ export function ClearingDeskApp({
                       </div>
                     ) : (
                       <div className="border border-[#111318] bg-[#F2F3F5] p-3 font-mono text-[11.5px] text-[#525866]">
-                        Awaiting live 4663 underlying spot quote…
+                        Awaiting live Ink (57073) underlying spot quote…
                       </div>
                     )}
 
@@ -1139,8 +1135,8 @@ export function ClearingDeskApp({
                       className="w-full py-3 px-4 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-50 border border-[#111318] text-[#111318] font-mono font-semibold uppercase tracking-[0.08em] text-[12.5px] transition-colors cursor-pointer"
                     >
                       {matchedOnChainTranche
-                        ? `Buy / Trade ${matchedOnChainTranche.symbol} on 4663`
-                        : "Deploy & Trade on Chain 4663"}
+                        ? `Buy / Trade ${matchedOnChainTranche.symbol} on Ink`
+                        : "Deploy & Trade on Ink (57073)"}
                     </button>
 
                     {/* Staker Fee Discount Strip (1M / 5M / 10M) */}
@@ -1209,7 +1205,7 @@ export function ClearingDeskApp({
                   <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#111318] bg-[#F2F3F5]">
                     <div>
                       <h2 className="font-pixel text-[13px] uppercase text-[#111318]">
-                        Live 4663 Tranche Board
+                        Live Ink (57073) Tranche Board
                       </h2>
                       <p className="font-mono text-[10.5px] text-[#525866]">
                         Deployed OptionSlipERC20 tranches lead · Click any row
@@ -1348,7 +1344,7 @@ export function ClearingDeskApp({
                     </div>
                   ) : (
                     <div className="p-6 text-center font-mono text-[12px] text-[#525866]">
-                      Loading live Robinhood Chain (4663) tranches…
+                      Loading live Ink Mainnet (57073) tranches…
                     </div>
                   )}
                 </div>
@@ -1360,7 +1356,7 @@ export function ClearingDeskApp({
                   <PayoffChart quote={liveQuote} />
                 ) : (
                   <div className="border border-[#111318] bg-[#FFFFFF] p-8 text-center font-mono text-[12px] text-[#525866]">
-                    Payoff curve requires a live 4663 spot quote.
+                    Payoff curve requires a live Ink (57073) spot quote.
                   </div>
                 )}
               </div>
@@ -1371,13 +1367,13 @@ export function ClearingDeskApp({
               <div className="mt-8">
                 <div className="flex items-center justify-between border-b border-[#111318] pb-2 mb-4 rule-endcap">
                   <h2 className="font-pixel text-[16px] uppercase text-[#111318]">
-                    Live 4663 Underlyings ({markets.length})
+                    Live Ink xStock Underlyings ({markets.length})
                   </h2>
                   <span className="font-mono text-[11px] text-[#525866]">
                     Click tile to load pricer
                   </span>
                 </div>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {markets.map((m) => {
                     const isActive = activeMarket?.symbol === m.symbol;
                     const chg = m.priceChange24h;
@@ -1400,9 +1396,16 @@ export function ClearingDeskApp({
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-pixel text-[15px] text-[#111318]">
-                            {m.symbol}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-pixel text-[15px] text-[#111318]">
+                              {m.symbol}
+                            </span>
+                            {m.onChainSymbol && (
+                              <span className="font-mono text-[10px] px-1.5 py-0.5 bg-[#F2F3F5] border border-[#111318] text-[#7C69FF] font-semibold">
+                                {m.onChainSymbol}
+                              </span>
+                            )}
+                          </div>
                           {chg !== null && (
                             <span
                               className={`font-mono text-[10px] font-semibold px-1.5 py-0.5 border border-[#111318] ${
@@ -1450,7 +1453,7 @@ export function ClearingDeskApp({
               <span className="text-[#9482FF]">SLIPS</span> MARKET.
             </Link>
             <span className="text-[#B8F83B]">
-              4663
+              INK 57073
               {chainStatus
                 ? ` · #${chainStatus.blockNumber.toLocaleString("en-US")} · ${
                     chainStatus.gasPriceGwei

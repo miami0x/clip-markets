@@ -73,7 +73,7 @@ function SplitLandingFallback() {
             AS SLIPS.
           </h1>
           <p className="mt-4 font-mono text-[12px] text-[#525866]">
-            Syncing live Robinhood Chain (4663) stock markets…
+            Syncing live Ink Mainnet (57073) xStock markets…
           </p>
         </div>
         <div />

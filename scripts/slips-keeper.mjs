@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
- * Slips Market Automated Quote Keeper (Robinhood Chain 4663)
+ * Slips Market Automated Quote & Settlement Keeper (Ink Mainnet 57073)
  *
- * Fetches live 4663 tokenized stock spot prices from DexScreener, computes capped-spread
- * Black-Scholes fair mark prices with intrinsic floors & sanity clamps, and updates
- * SlipsVault quotes whenever drift >= 0.5% or quote age >= maxQuoteAge / 2.
+ * Reads live xStock/USDG spot prices directly from verified Ink Mainnet Uniswap V3
+ * pools (wNVDAx/USDG, wTSLAx/USDG, wSPYx/USDG), computes capped-spread Black-Scholes
+ * fair mark prices with intrinsic floors & sanity clamps, pushes `updateQuotes`
+ * whenever drift >= 0.5% or quote age >= maxQuoteAge / 2, and calls `settleTranche`
+ * for any expired unsettled tranche.
  *
  * Usage:
  *   node scripts/slips-keeper.mjs --dry-run
@@ -28,35 +30,59 @@ import { privateKeyToAccount } from "viem/accounts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..");
-const DEFAULT_DEPLOYMENTS_PATH = path.join(REPO_ROOT, "contracts", "deployments", "4663.json");
+const DEFAULT_DEPLOYMENTS_PATH = path.join(
+  REPO_ROOT,
+  "contracts",
+  "deployments",
+  "57073.json"
+);
 
-const RPC_URL = process.env.ROBINHOOD_RPC_URL || "https://rpc.mainnet.chain.robinhood.com";
+const RPC_URL = process.env.INK_RPC_URL || "https://rpc-gel.inkonchain.com";
 const INTERVAL_SEC = Number(process.env.KEEPER_INTERVAL_SEC || 180);
 const DRIFT_THRESHOLD_PCT = Number(process.env.KEEPER_DRIFT_PCT || 0.5);
 const RISK_FREE_RATE = 0.045;
 const SECONDS_PER_YEAR = 31_536_000;
 const MIN_MARK_E8 = 20_000; // $0.000200 / slip floor
+const Q96 = 2 ** 96;
 
-const DEFAULT_IV_BY_ADDRESS = {
-  "0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec": 0.45, // NVDA
-  "0x322f0929c4625ed5bad873c95208d54e1c003b2d": 0.6, // TSLA
-  "0xec262a75e413fafd0df80480274532c79d42da09": 0.85, // MSTR
+const DEFAULT_USDG_ADDRESS = "0xe343167631d89B6Ffc58B88d6b7fB0228795491D";
+
+// Verified Ink Mainnet (57073) xStock underlyings & 0.05% (fee=500) Uniswap V3 USDG pools
+const INK_V3_POOLS_BY_UNDERLYING = {
+  "0xa8ddb5cd96b5222afe198316e9a57caa642850d5": {
+    symbol: "wNVDAx",
+    pool: "0x01951DDb43A451500bfAF652d40C07309fAD4727",
+    iv: 0.45,
+  },
+  "0xc3fdbe3a68ee5de461d30415a8165cf9aefe1171": {
+    symbol: "wTSLAx",
+    pool: "0x09444CbDfF5CD4437150a1f26865a3Ed85D8ED5E",
+    iv: 0.6,
+  },
+  "0xe7e553cd128f0011777323a0b44a7b96ea1cb540": {
+    symbol: "wSPYx",
+    pool: "0x06fB000Fe9C6505Eb3b2CdF52445d8C7d5690F47",
+    iv: 0.22,
+  },
 };
 
 const DEFAULT_IV_BY_SYMBOL = {
   NVDA: 0.45,
   TSLA: 0.6,
-  MSTR: 0.85,
+  SPY: 0.22,
 };
 
-const FALLBACK_IV = 0.55;
+const FALLBACK_IV = 0.5;
 
-const robinhoodChain = defineChain({
-  id: 4663,
-  name: "Robinhood Chain",
+const inkChain = defineChain({
+  id: 57073,
+  name: "Ink Mainnet",
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   rpcUrls: {
     default: { http: [RPC_URL] },
+  },
+  blockExplorers: {
+    default: { name: "Blockscout", url: "https://explorer.inkonchain.com" },
   },
 });
 
@@ -68,6 +94,17 @@ const VAULT_COMMON_ABI = parseAbi([
   "function maxQuoteAge() external view returns (uint64)",
   "function maxTrancheUtilizationBps() external view returns (uint16)",
   "function updateQuotes(bytes32[] ids, uint256[] markPricesE8, uint256[] spotsE8) external",
+  "function settleTranche(bytes32 trancheId, uint256 settlementSpotE8) external",
+]);
+
+const UNISWAP_V3_POOL_ABI = parseAbi([
+  "function slot0() external view returns (uint160 sqrtPriceX96, int24 tick, uint16 observationIndex, uint16 observationCardinality, uint16 observationCardinalityNext, uint8 feeProtocol, bool unlocked)",
+  "function token0() external view returns (address)",
+  "function token1() external view returns (address)",
+]);
+
+const ERC20_DECIMALS_ABI = parseAbi([
+  "function decimals() external view returns (uint8)",
 ]);
 
 const VAULT_GET_TRANCHE_V2_ABI = [
@@ -107,42 +144,6 @@ const VAULT_GET_TRANCHE_V2_ABI = [
   },
 ];
 
-const VAULT_GET_TRANCHE_V1_ABI = [
-  {
-    type: "function",
-    name: "getTranche",
-    stateMutability: "view",
-    inputs: [{ name: "trancheId", type: "bytes32" }],
-    outputs: [
-      {
-        name: "",
-        type: "tuple",
-        components: [
-          { name: "trancheId", type: "bytes32" },
-          { name: "slipToken", type: "address" },
-          { name: "underlying", type: "address" },
-          { name: "creator", type: "address" },
-          { name: "symbol", type: "string" },
-          { name: "isCall", type: "bool" },
-          { name: "strikeE8", type: "uint256" },
-          { name: "expiry", type: "uint64" },
-          { name: "maxPayoutPerShareE6", type: "uint256" },
-          { name: "markPricePerSlipE8", type: "uint256" },
-          { name: "spotPriceE8", type: "uint256" },
-          { name: "quoteUpdatedAt", type: "uint64" },
-          { name: "vaultSoldSlips", type: "uint256" },
-          { name: "vaultReservedUsdg", type: "uint256" },
-          { name: "writerMintedSlips", type: "uint256" },
-          { name: "settled", type: "bool" },
-          { name: "settlementSpotE8", type: "uint256" },
-          { name: "payoutPerShareE6", type: "uint256" },
-          { name: "exercisePoolUsdg", type: "uint256" },
-        ],
-      },
-    ],
-  },
-];
-
 function resolveAddresses() {
   let deployment = {};
   if (fs.existsSync(DEFAULT_DEPLOYMENTS_PATH)) {
@@ -151,20 +152,33 @@ function resolveAddresses() {
 
   const factoryAddress = process.env.SLIPS_FACTORY || deployment.slipsFactory;
   const vaultAddress = process.env.SLIPS_VAULT || deployment.slipsVault;
+  const usdgAddress =
+    process.env.USDG_ADDRESS || deployment.usdg || DEFAULT_USDG_ADDRESS;
 
   if (!factoryAddress || !vaultAddress) {
     throw new Error(
-      "Missing SLIPS_FACTORY or SLIPS_VAULT (set env vars or populate contracts/deployments/4663.json)"
+      "Missing SLIPS_FACTORY or SLIPS_VAULT (set env vars or populate contracts/deployments/57073.json)"
     );
   }
 
-  return { factoryAddress, vaultAddress };
+  return { factoryAddress, vaultAddress, usdgAddress };
 }
 
 function loadKeeperAccount() {
+  const envKey = process.env.SLIPS_KEEPER_PRIVATE_KEY?.trim();
+  if (envKey) {
+    const hexKey = envKey.startsWith("0x") ? envKey : `0x${envKey}`;
+    if (!/^0x[0-9a-fA-F]{64}$/.test(hexKey)) {
+      throw new Error(
+        "SLIPS_KEEPER_PRIVATE_KEY is not a valid 32-byte hex private key"
+      );
+    }
+    return privateKeyToAccount(hexKey);
+  }
+
   const keyFile =
     process.env.SLIPS_KEEPER_KEY_FILE ||
-    path.join(os.homedir(), ".robinhood-keys", "slips-keeper.key");
+    path.join(os.homedir(), ".ink-keys", "slips-keeper.key");
 
   if (!fs.existsSync(keyFile)) {
     throw new Error(`Keeper key file not found at ${keyFile}`);
@@ -173,7 +187,9 @@ function loadKeeperAccount() {
   const raw = fs.readFileSync(keyFile, "utf8").trim();
   const hexKey = raw.startsWith("0x") ? raw : `0x${raw}`;
   if (!/^0x[0-9a-fA-F]{64}$/.test(hexKey)) {
-    throw new Error("Keeper key file does not contain a valid 32-byte hex private key");
+    throw new Error(
+      "Keeper key file does not contain a valid 32-byte hex private key"
+    );
   }
 
   return privateKeyToAccount(hexKey);
@@ -186,7 +202,8 @@ function erf(x) {
   const t = 1 / (1 + 0.3275911 * ax);
   const y =
     1 -
-    (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t +
+    (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) *
+      t +
       0.254829592) *
       t) *
       Math.exp(-ax * ax);
@@ -201,7 +218,9 @@ function bsCall(spot, strike, tYears, rate, sigma) {
   if (strike <= 0) return spot;
   if (tYears <= 0 || sigma <= 0) return Math.max(spot - strike, 0);
   const sqrtT = Math.sqrt(tYears);
-  const d1 = (Math.log(spot / strike) + (rate + 0.5 * sigma * sigma) * tYears) / (sigma * sqrtT);
+  const d1 =
+    (Math.log(spot / strike) + (rate + 0.5 * sigma * sigma) * tYears) /
+    (sigma * sqrtT);
   const d2 = d1 - sigma * sqrtT;
   return spot * normCdf(d1) - strike * Math.exp(-rate * tYears) * normCdf(d2);
 }
@@ -210,14 +229,18 @@ function bsPut(spot, strike, tYears, rate, sigma) {
   if (strike <= 0) return 0;
   if (tYears <= 0 || sigma <= 0) return Math.max(strike - spot, 0);
   const sqrtT = Math.sqrt(tYears);
-  const d1 = (Math.log(spot / strike) + (rate + 0.5 * sigma * sigma) * tYears) / (sigma * sqrtT);
+  const d1 =
+    (Math.log(spot / strike) + (rate + 0.5 * sigma * sigma) * tYears) /
+    (sigma * sqrtT);
   const d2 = d1 - sigma * sqrtT;
-  return strike * Math.exp(-rate * tYears) * normCdf(-d2) - spot * normCdf(-d1);
+  return (
+    strike * Math.exp(-rate * tYears) * normCdf(-d2) - spot * normCdf(-d1)
+  );
 }
 
 function resolveIv(underlyingAddress, symbol) {
-  const byAddr = DEFAULT_IV_BY_ADDRESS[underlyingAddress.toLowerCase()];
-  if (byAddr !== undefined) return byAddr;
+  const entry = INK_V3_POOLS_BY_UNDERLYING[underlyingAddress.toLowerCase()];
+  if (entry?.iv !== undefined) return entry.iv;
   const upperSym = String(symbol || "").toUpperCase();
   for (const [ticker, iv] of Object.entries(DEFAULT_IV_BY_SYMBOL)) {
     if (upperSym.includes(ticker)) return iv;
@@ -238,7 +261,13 @@ function computeCappedMarkPriceE8({
   let cappedIntrinsic;
 
   if (isCall) {
-    const longCall = bsCall(spotUsd, strikeUsd, timeToExpiryYears, RISK_FREE_RATE, iv);
+    const longCall = bsCall(
+      spotUsd,
+      strikeUsd,
+      timeToExpiryYears,
+      RISK_FREE_RATE,
+      iv
+    );
     const shortCall = bsCall(
       spotUsd,
       strikeUsd + maxPayoutPerShareUsd,
@@ -247,82 +276,127 @@ function computeCappedMarkPriceE8({
       iv
     );
     spreadPerShare = Math.max(0, longCall - shortCall);
-    cappedIntrinsic = Math.min(Math.max(0, spotUsd - strikeUsd), maxPayoutPerShareUsd);
+    cappedIntrinsic = Math.min(
+      Math.max(0, spotUsd - strikeUsd),
+      maxPayoutPerShareUsd
+    );
   } else {
-    const longPut = bsPut(spotUsd, strikeUsd, timeToExpiryYears, RISK_FREE_RATE, iv);
+    const longPut = bsPut(
+      spotUsd,
+      strikeUsd,
+      timeToExpiryYears,
+      RISK_FREE_RATE,
+      iv
+    );
     const lowerStrike = Math.max(0, strikeUsd - maxPayoutPerShareUsd);
     const shortPut =
-      lowerStrike > 0 ? bsPut(spotUsd, lowerStrike, timeToExpiryYears, RISK_FREE_RATE, iv) : 0;
+      lowerStrike > 0
+        ? bsPut(spotUsd, lowerStrike, timeToExpiryYears, RISK_FREE_RATE, iv)
+        : 0;
     spreadPerShare = Math.max(0, longPut - shortPut);
-    cappedIntrinsic = Math.min(Math.max(0, strikeUsd - spotUsd), maxPayoutPerShareUsd);
+    cappedIntrinsic = Math.min(
+      Math.max(0, strikeUsd - spotUsd),
+      maxPayoutPerShareUsd
+    );
   }
 
   const fairPerShareUsd = Math.max(spreadPerShare, cappedIntrinsic);
   const rawMarkE8 = Math.round((fairPerShareUsd / 1000) * 1e8);
 
-  const maxPayoutPerSlipE8 = Math.floor((Number(maxPayoutPerShareE6) * 100) / 1000);
+  const maxPayoutPerSlipE8 = Math.floor(
+    (Number(maxPayoutPerShareE6) * 100) / 1000
+  );
   const upperClampE8 = Math.max(1, Math.floor((maxPayoutPerSlipE8 * 95) / 100));
   const lowerClampE8 = Math.min(MIN_MARK_E8, upperClampE8);
 
   return Math.min(upperClampE8, Math.max(lowerClampE8, rawMarkE8));
 }
 
-async function fetchDexScreenerSpots(underlyingAddresses) {
+/**
+ * Read live USDG spot prices directly from Ink Mainnet Uniswap V3 xStock/USDG pools.
+ * Uses exact on-chain token0/token1 ordering and token decimals (18 dec xStock vs 6 dec USDG).
+ */
+async function fetchInkV3PoolSpots(
+  publicClient,
+  underlyingAddresses,
+  usdgAddress
+) {
   const unique = [...new Set(underlyingAddresses.map((a) => a.toLowerCase()))];
   const spots = new Map();
-  if (unique.length === 0) return spots;
+  const usdgLower = usdgAddress.toLowerCase();
 
-  const url = `https://api.dexscreener.com/latest/dex/tokens/${unique.join(",")}`;
-  const res = await fetch(url, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(15_000),
-  });
+  await Promise.all(
+    unique.map(async (addrLower) => {
+      const poolInfo = INK_V3_POOLS_BY_UNDERLYING[addrLower];
+      if (!poolInfo) return;
 
-  if (!res.ok) {
-    throw new Error(`DexScreener HTTP ${res.status}: ${res.statusText}`);
-  }
+      const [slot0, token0, token1] = await Promise.all([
+        publicClient.readContract({
+          address: poolInfo.pool,
+          abi: UNISWAP_V3_POOL_ABI,
+          functionName: "slot0",
+        }),
+        publicClient.readContract({
+          address: poolInfo.pool,
+          abi: UNISWAP_V3_POOL_ABI,
+          functionName: "token0",
+        }),
+        publicClient.readContract({
+          address: poolInfo.pool,
+          abi: UNISWAP_V3_POOL_ABI,
+          functionName: "token1",
+        }),
+      ]);
 
-  const data = await res.json();
-  const pairs = Array.isArray(data?.pairs) ? data.pairs : [];
+      const [dec0, dec1] = await Promise.all([
+        publicClient.readContract({
+          address: token0,
+          abi: ERC20_DECIMALS_ABI,
+          functionName: "decimals",
+        }),
+        publicClient.readContract({
+          address: token1,
+          abi: ERC20_DECIMALS_ABI,
+          functionName: "decimals",
+        }),
+      ]);
 
-  const bestByAddr = new Map();
-  for (const pair of pairs) {
-    if (pair?.chainId !== "robinhood") continue;
-    const baseAddr = pair?.baseToken?.address?.toLowerCase();
-    if (!baseAddr || !unique.includes(baseAddr)) continue;
+      const sqrtPriceX96 = slot0[0];
+      if (sqrtPriceX96 <= 0n) return;
 
-    const priceUsd = Number(pair?.priceUsd);
-    const liquidityUsd = Number(pair?.liquidity?.usd || 0);
-    if (!Number.isFinite(priceUsd) || priceUsd <= 0) continue;
+      const ratio = Number(sqrtPriceX96) / Q96;
+      const rawPrice1Per0 = ratio * ratio;
+      if (!Number.isFinite(rawPrice1Per0) || rawPrice1Per0 <= 0) return;
 
-    const prev = bestByAddr.get(baseAddr);
-    if (!prev || liquidityUsd > prev.liquidityUsd) {
-      bestByAddr.set(baseAddr, { priceUsd, liquidityUsd, pairAddress: pair.pairAddress });
-    }
-  }
+      const t0 = token0.toLowerCase();
+      const t1 = token1.toLowerCase();
+      const human1Per0 = rawPrice1Per0 * Math.pow(10, Number(dec0) - Number(dec1));
 
-  for (const [addr, info] of bestByAddr.entries()) {
-    spots.set(addr, info.priceUsd);
-  }
+      let priceUsd = null;
+      if (t0 === addrLower && t1 === usdgLower) {
+        priceUsd = human1Per0;
+      } else if (t0 === usdgLower && t1 === addrLower) {
+        priceUsd = human1Per0 > 0 ? 1 / human1Per0 : null;
+      }
+
+      if (priceUsd !== null && Number.isFinite(priceUsd) && priceUsd > 0) {
+        spots.set(addrLower, priceUsd);
+      }
+    })
+  );
 
   return spots;
 }
 
-async function detectVaultV2(publicClient, vaultAddress) {
-  try {
-    await publicClient.readContract({
-      address: vaultAddress,
-      abi: VAULT_COMMON_ABI,
-      functionName: "maxTrancheUtilizationBps",
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function formatTable(rows) {
-  const headers = ["symbol", "liveSpot", "strike", "computedMark", "oldMark", "driftPct"];
+  const headers = [
+    "symbol",
+    "liveSpot",
+    "strike",
+    "computedMark",
+    "oldMark",
+    "driftPct",
+  ];
   const strRows = rows.map((r) => [
     r.symbol,
     `$${r.liveSpotUsd.toFixed(2)}`,
@@ -341,7 +415,15 @@ function formatTable(rows) {
   return [line(headers), sep, ...strRows.map(line)].join("\n");
 }
 
-async function runCycle({ publicClient, walletClient, account, factoryAddress, vaultAddress, isV2, dryRun }) {
+async function runCycle({
+  publicClient,
+  walletClient,
+  account,
+  factoryAddress,
+  vaultAddress,
+  usdgAddress,
+  dryRun,
+}) {
   const nowSec = Math.floor(Date.now() / 1000);
   const [trancheIds, maxQuoteAge] = await Promise.all([
     publicClient.readContract({
@@ -361,31 +443,84 @@ async function runCycle({ publicClient, walletClient, account, factoryAddress, v
     return;
   }
 
-  const trancheAbi = isV2 ? VAULT_GET_TRANCHE_V2_ABI : VAULT_GET_TRANCHE_V1_ABI;
   const tranches = await Promise.all(
     trancheIds.map((id) =>
       publicClient.readContract({
         address: vaultAddress,
-        abi: trancheAbi,
+        abi: VAULT_GET_TRANCHE_V2_ABI,
         functionName: "getTranche",
         args: [id],
       })
     )
   );
 
-  const active = tranches.filter((t) => {
-    const enabled = isV2 ? Boolean(t.vaultEnabled) : true;
-    return enabled && !t.settled && Number(t.expiry) > nowSec;
-  });
+  const active = tranches.filter(
+    (t) => Boolean(t.vaultEnabled) && !t.settled && Number(t.expiry) > nowSec
+  );
+  const expiredUnsettled = tranches.filter(
+    (t) => !t.settled && Number(t.expiry) <= nowSec
+  );
 
-  if (active.length === 0) {
-    console.log(`[keeper] Found ${trancheIds.length} tranches, 0 active unsettled vault-enabled tranches.`);
+  const allNeededUnderlyings = [
+    ...active.map((t) => t.underlying),
+    ...expiredUnsettled.map((t) => t.underlying),
+  ];
+
+  if (allNeededUnderlyings.length === 0) {
+    console.log(
+      `[keeper] Found ${trancheIds.length} tranches, 0 active or settleable tranches.`
+    );
     return;
   }
 
-  const spotsByAddr = await fetchDexScreenerSpots(active.map((t) => t.underlying));
-  const halfMaxAge = Number(maxQuoteAge) / 2;
+  const spotsByAddr = await fetchInkV3PoolSpots(
+    publicClient,
+    allNeededUnderlyings,
+    usdgAddress
+  );
 
+  // 1. Settle any expired unsettled tranches via settleTranche
+  for (const t of expiredUnsettled) {
+    const liveSpotUsd = spotsByAddr.get(t.underlying.toLowerCase());
+    if (!liveSpotUsd) {
+      console.warn(
+        `[keeper] Warning: no Ink V3 USDG pool found to settle ${t.symbol} (${t.underlying}); skipping.`
+      );
+      continue;
+    }
+    const settlementSpotE8 = BigInt(Math.round(liveSpotUsd * 1e8));
+    if (dryRun) {
+      console.log(
+        `[keeper] --dry-run would settle ${t.symbol} (${t.trancheId}) at spot=$${liveSpotUsd.toFixed(
+          2
+        )} (${settlementSpotE8})`
+      );
+      continue;
+    }
+
+    const settleHash = await walletClient.writeContract({
+      address: vaultAddress,
+      abi: VAULT_COMMON_ABI,
+      functionName: "settleTranche",
+      args: [t.trancheId, settlementSpotE8],
+      account,
+    });
+    const settleReceipt = await publicClient.waitForTransactionReceipt({
+      hash: settleHash,
+    });
+    console.log(
+      `[keeper] settleTranche confirmed | symbol=${t.symbol} | spot=$${liveSpotUsd.toFixed(
+        2
+      )} | tx=${settleHash} | status=${settleReceipt.status}`
+    );
+  }
+
+  // 2. Refresh Black-Scholes capped quotes for active vault-enabled tranches
+  if (active.length === 0) {
+    return;
+  }
+
+  const halfMaxAge = Number(maxQuoteAge) / 2;
   const updates = [];
   let shouldPush = false;
   const reasons = [];
@@ -394,14 +529,19 @@ async function runCycle({ publicClient, walletClient, account, factoryAddress, v
     const addrLower = t.underlying.toLowerCase();
     const liveSpotUsd = spotsByAddr.get(addrLower);
     if (!liveSpotUsd) {
-      console.warn(`[keeper] Warning: no Robinhood DexScreener USD pair found for ${t.symbol} (${t.underlying}); skipping.`);
+      console.warn(
+        `[keeper] Warning: no Ink V3 USDG pool spot found for ${t.symbol} (${t.underlying}); skipping.`
+      );
       continue;
     }
 
     const strikeUsd = Number(t.strikeE8) / 1e8;
     const maxPayoutPerShareUsd = Number(t.maxPayoutPerShareE6) / 1e6;
     const oldMarkE8 = Number(t.markPricePerSlipE8);
-    const timeToExpiryYears = Math.max(0, (Number(t.expiry) - nowSec) / SECONDS_PER_YEAR);
+    const timeToExpiryYears = Math.max(
+      0,
+      (Number(t.expiry) - nowSec) / SECONDS_PER_YEAR
+    );
     const iv = resolveIv(t.underlying, t.symbol);
 
     const computedMarkE8 = computeCappedMarkPriceE8({
@@ -415,7 +555,8 @@ async function runCycle({ publicClient, walletClient, account, factoryAddress, v
     });
 
     const computedSpotE8 = Math.round(liveSpotUsd * 1e8);
-    const driftPct = oldMarkE8 > 0 ? ((computedMarkE8 - oldMarkE8) / oldMarkE8) * 100 : 100;
+    const driftPct =
+      oldMarkE8 > 0 ? ((computedMarkE8 - oldMarkE8) / oldMarkE8) * 100 : 100;
     const quoteAgeSec = nowSec - Number(t.quoteUpdatedAt);
 
     if (Math.abs(driftPct) >= DRIFT_THRESHOLD_PCT) {
@@ -441,11 +582,13 @@ async function runCycle({ publicClient, walletClient, account, factoryAddress, v
   }
 
   if (updates.length === 0) {
-    console.warn("[keeper] No tranches had live DexScreener spot prices available.");
+    console.warn("[keeper] No tranches had live Ink V3 pool spot prices available.");
     return;
   }
 
-  console.log(`\n[keeper] ${new Date().toISOString()} | vault=${vaultAddress} (${isV2 ? "v2" : "v1-compat"})`);
+  console.log(
+    `\n[keeper] ${new Date().toISOString()} | Ink 57073 | vault=${vaultAddress}`
+  );
   console.log(formatTable(updates));
 
   if (dryRun) {
@@ -458,7 +601,9 @@ async function runCycle({ publicClient, walletClient, account, factoryAddress, v
   }
 
   if (!shouldPush) {
-    console.log(`[keeper] No tranche exceeded ${DRIFT_THRESHOLD_PCT}% drift or ${halfMaxAge}s age. Skipping tx.`);
+    console.log(
+      `[keeper] No tranche exceeded ${DRIFT_THRESHOLD_PCT}% drift or ${halfMaxAge}s age. Skipping tx.`
+    );
     return;
   }
 
@@ -479,9 +624,11 @@ async function runCycle({ publicClient, walletClient, account, factoryAddress, v
   const balanceWei = await publicClient.getBalance({ address: account.address });
 
   console.log(
-    `[keeper] updateQuotes confirmed | tx=${txHash} | status=${receipt.status} | gasSpent=${formatEther(
-      gasSpentWei
-    )} ETH | keeperBalance=${formatEther(balanceWei)} ETH`
+    `[keeper] updateQuotes confirmed | tx=${txHash} | status=${
+      receipt.status
+    } | gasSpent=${formatEther(gasSpentWei)} ETH | keeperBalance=${formatEther(
+      balanceWei
+    )} ETH`
   );
 }
 
@@ -490,10 +637,10 @@ async function main() {
   const dryRun = args.has("--dry-run");
   const runOnce = args.has("--once") || dryRun;
 
-  const { factoryAddress, vaultAddress } = resolveAddresses();
+  const { factoryAddress, vaultAddress, usdgAddress } = resolveAddresses();
 
   const publicClient = createPublicClient({
-    chain: robinhoodChain,
+    chain: inkChain,
     transport: http(RPC_URL, { timeout: 20_000, retryCount: 2 }),
   });
 
@@ -503,15 +650,10 @@ async function main() {
     account = loadKeeperAccount();
     walletClient = createWalletClient({
       account,
-      chain: robinhoodChain,
+      chain: inkChain,
       transport: http(RPC_URL, { timeout: 20_000, retryCount: 2 }),
     });
-    console.log(`[keeper] Loaded keeper wallet ${account.address}`);
-  }
-
-  const isV2 = await detectVaultV2(publicClient, vaultAddress);
-  if (!isV2) {
-    console.log("[keeper] Note: target SlipsVault is v1 (no maxTrancheUtilizationBps); using v1 TrancheData ABI.");
+    console.log(`[keeper] Loaded keeper wallet ${account.address} (Ink 57073)`);
   }
 
   const execute = async () => {
@@ -522,11 +664,14 @@ async function main() {
         account,
         factoryAddress,
         vaultAddress,
-        isV2,
+        usdgAddress,
         dryRun,
       });
     } catch (err) {
-      console.error(`[keeper] Cycle error (${new Date().toISOString()}):`, err?.shortMessage || err?.message || err);
+      console.error(
+        `[keeper] Cycle error (${new Date().toISOString()}):`,
+        err?.shortMessage || err?.message || err
+      );
       if (runOnce) {
         process.exitCode = 1;
       }
@@ -539,7 +684,9 @@ async function main() {
     return;
   }
 
-  console.log(`[keeper] Watching every ${INTERVAL_SEC}s (drift >= ${DRIFT_THRESHOLD_PCT}%)...`);
+  console.log(
+    `[keeper] Watching Ink Mainnet (57073) every ${INTERVAL_SEC}s (drift >= ${DRIFT_THRESHOLD_PCT}%)...`
+  );
   const timer = setInterval(execute, Math.max(10, INTERVAL_SEC) * 1000);
 
   const shutdown = () => {

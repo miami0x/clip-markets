@@ -6,8 +6,8 @@ import {
   SLIPS_PER_SHARE,
 } from "@/lib/pricing/blackScholes";
 import {
-  ROBINHOOD_CHAIN_ID,
-  ROBINHOOD_EXPLORER_URL,
+  INK_CHAIN_ID,
+  INK_EXPLORER_URL,
   slipsProtocolAdapter,
   UpstreamUnavailableError,
 } from "@/lib/protocol/adapter";
@@ -23,38 +23,47 @@ export async function GET() {
     return NextResponse.json(
       {
         protocol: "Slips Market",
-        chainId: ROBINHOOD_CHAIN_ID,
-        networkName: "Robinhood Chain",
-        explorerBaseUrl: ROBINHOOD_EXPLORER_URL,
-        executionMode: "live-onchain-4663",
+        chainId: INK_CHAIN_ID,
+        networkName: "Ink Mainnet",
+        explorerBaseUrl: INK_EXPLORER_URL,
+        executionMode: "live-onchain-57073",
         contracts: {
           slipsFactory: {
             address: SLIPS_CONTRACTS.slipsFactory,
-            blockscoutUrl: `${ROBINHOOD_EXPLORER_URL}/address/${SLIPS_CONTRACTS.slipsFactory}`,
+            blockscoutUrl: `${INK_EXPLORER_URL}/address/${SLIPS_CONTRACTS.slipsFactory}`,
           },
           slipsVault: {
             address: SLIPS_CONTRACTS.slipsVault,
-            blockscoutUrl: `${ROBINHOOD_EXPLORER_URL}/address/${SLIPS_CONTRACTS.slipsVault}`,
+            blockscoutUrl: `${INK_EXPLORER_URL}/address/${SLIPS_CONTRACTS.slipsVault}`,
           },
           slipsStaking: {
             address: SLIPS_CONTRACTS.slipsStaking,
-            blockscoutUrl: `${ROBINHOOD_EXPLORER_URL}/address/${SLIPS_CONTRACTS.slipsStaking}`,
+            blockscoutUrl: `${INK_EXPLORER_URL}/address/${SLIPS_CONTRACTS.slipsStaking}`,
           },
           usdg: {
             address: SLIPS_CONTRACTS.usdg,
             decimals: 6,
-            blockscoutUrl: `${ROBINHOOD_EXPLORER_URL}/token/${SLIPS_CONTRACTS.usdg}`,
+            blockscoutUrl: `${INK_EXPLORER_URL}/token/${SLIPS_CONTRACTS.usdg}`,
           },
           weth: {
             address: SLIPS_CONTRACTS.weth,
             decimals: 18,
-            blockscoutUrl: `${ROBINHOOD_EXPLORER_URL}/token/${SLIPS_CONTRACTS.weth}`,
+            blockscoutUrl: `${INK_EXPLORER_URL}/token/${SLIPS_CONTRACTS.weth}`,
           },
           swapRouter02: {
             address: SLIPS_CONTRACTS.swapRouter02,
-            blockscoutUrl: `${ROBINHOOD_EXPLORER_URL}/address/${SLIPS_CONTRACTS.swapRouter02}`,
+            blockscoutUrl: `${INK_EXPLORER_URL}/address/${SLIPS_CONTRACTS.swapRouter02}`,
           },
         },
+        xStockPools: Object.values(SLIPS_CONTRACTS.underlyings).map((u) => ({
+          symbol: u.symbol,
+          xStockSymbol: u.xStockSymbol,
+          tokenAddress: u.token,
+          v3PoolAddress: u.v3Pool,
+          poolFee: u.poolFee,
+          blockscoutTokenUrl: `${INK_EXPLORER_URL}/token/${u.token}`,
+          blockscoutPoolUrl: `${INK_EXPLORER_URL}/address/${u.v3Pool}`,
+        })),
         vaultSnapshot: marketsPayload.vaultSnapshot,
         vaultGuardrails: marketsPayload.vaultSnapshot
           ? {
@@ -96,7 +105,7 @@ export async function GET() {
           blockTimestamp: chainStatus.blockTimestamp,
           gasPriceGwei: chainStatus.gasPriceGwei,
           rpcLatencyMs: chainStatus.rpcLatencyMs,
-          blockUrl: `${ROBINHOOD_EXPLORER_URL}/block/${chainStatus.blockNumber}`,
+          blockUrl: `${INK_EXPLORER_URL}/block/${chainStatus.blockNumber}`,
           status: chainStatus.status,
         },
         verifiedUnderlyings: marketsPayload.markets.map((m) => ({
@@ -109,6 +118,7 @@ export async function GET() {
           totalSupplyFormatted: m.totalSupplyFormatted,
           dexId: m.dexId,
           quoteSymbol: m.quoteSymbol,
+          pairAddress: m.pairAddress,
           priceUsd: m.priceUsd,
           liquidityUsd: m.liquidityUsd,
           blockscoutTokenUrl: m.blockscoutTokenUrl,
@@ -138,13 +148,13 @@ export async function GET() {
     return NextResponse.json(
       {
         protocol: "Slips Market",
-        chainId: ROBINHOOD_CHAIN_ID,
-        executionMode: "live-onchain-4663",
+        chainId: INK_CHAIN_ID,
+        executionMode: "live-onchain-57073",
         status: "unavailable",
         error:
           err instanceof Error
             ? err.message
-            : "Failed to build live clearing proof snapshot",
+            : "Failed to build live Ink Mainnet clearing proof snapshot",
       },
       { status: statusCode }
     );

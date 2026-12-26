@@ -1,6 +1,6 @@
 import { connection, NextResponse } from "next/server";
 import {
-  ROBINHOOD_CHAIN_ID,
+  INK_CHAIN_ID,
   slipsProtocolAdapter,
   UpstreamUnavailableError,
 } from "@/lib/protocol/adapter";
@@ -20,8 +20,8 @@ export async function GET() {
       err instanceof UpstreamUnavailableError ? err.statusCode : 503;
     return NextResponse.json(
       {
-        chainId: ROBINHOOD_CHAIN_ID,
-        executionMode: "live-onchain-4663",
+        chainId: INK_CHAIN_ID,
+        executionMode: "live-onchain-57073",
         status: "unavailable",
         markets: [],
         onChainTranches: [],
@@ -30,7 +30,7 @@ export async function GET() {
         error:
           err instanceof Error
             ? err.message
-            : "Upstream market discovery failed",
+            : "Upstream Ink Mainnet market discovery failed",
       },
       { status: statusCode }
     );

@@ -5,15 +5,16 @@ import {
   formatGwei,
   formatUnits,
   http,
-  isAddress,
   parseUnits,
 } from "viem";
 import {
+  ERC20_ABI,
   ERC20_METADATA_ABI,
   SLIPS_CONTRACTS,
   SLIPS_FACTORY_ABI,
   SLIPS_STAKING_ABI,
   SLIPS_VAULT_ABI,
+  UNISWAP_V3_POOL_ABI,
 } from "@/lib/contracts/abis";
 import {
   formatExpiryShort,
@@ -37,44 +38,63 @@ import type {
   VaultProtocolSnapshot,
 } from "@/lib/protocol/types";
 
-export const ROBINHOOD_CHAIN_ID = 4663 as const;
-export const ROBINHOOD_EXPLORER_URL = "https://robinhoodchain.blockscout.com";
-export const ROBINHOOD_RPC_URL =
-  process.env.ROBINHOOD_RPC_URL ?? "https://rpc.mainnet.chain.robinhood.com";
+export const INK_CHAIN_ID = 57073 as const;
+export const INK_EXPLORER_URL = "https://explorer.inkonchain.com";
+export const INK_RPC_URL =
+  process.env.INK_RPC_URL ?? "https://rpc-gel.inkonchain.com";
 
-export const TRACKED_SYMBOLS = [
-  "NVDA",
-  "TSLA",
-  "MSTR",
-  "COIN",
-  "SPY",
-  "AAPL",
-  "GOOGL",
-  "AMD",
-] as const;
+export const TRACKED_SYMBOLS = ["NVDA", "TSLA", "SPY"] as const;
 
 export const DEFAULT_IV_BY_SYMBOL: Record<string, number> = {
   NVDA: 58,
   TSLA: 68,
-  MSTR: 85,
-  COIN: 72,
   SPY: 22,
-  AAPL: 32,
-  GOOGL: 36,
-  AMD: 54,
 };
 
-const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as const;
+interface InkXStockSpec {
+  symbol: (typeof TRACKED_SYMBOLS)[number];
+  xStockSymbol: string;
+  name: string;
+  token: `0x${string}`;
+  v3Pool: `0x${string}`;
+  poolFee: number;
+}
 
-export const robinhoodChain = defineChain({
-  id: ROBINHOOD_CHAIN_ID,
-  name: "Robinhood Chain",
+export const INK_XSTOCK_SPECS: readonly InkXStockSpec[] = [
+  SLIPS_CONTRACTS.underlyings.NVDA,
+  SLIPS_CONTRACTS.underlyings.TSLA,
+  SLIPS_CONTRACTS.underlyings.SPY,
+];
+
+const XSTOCK_ALIAS_TO_TICKER: Record<string, string> = {
+  NVDA: "NVDA",
+  WNVDAX: "NVDA",
+  NVDAX: "NVDA",
+  TSLA: "TSLA",
+  WTSLAX: "TSLA",
+  TSLAX: "TSLA",
+  SPY: "SPY",
+  WSPYX: "SPY",
+  SPYX: "SPY",
+};
+
+export function normalizeUnderlyingTicker(raw: string): string {
+  const upper = raw.trim().toUpperCase();
+  return XSTOCK_ALIAS_TO_TICKER[upper] ?? upper;
+}
+
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as const;
+const Q96 = 2 ** 96;
+
+export const inkChain = defineChain({
+  id: INK_CHAIN_ID,
+  name: "Ink Mainnet",
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   rpcUrls: {
-    default: { http: [ROBINHOOD_RPC_URL] },
+    default: { http: [INK_RPC_URL] },
   },
   blockExplorers: {
-    default: { name: "Blockscout", url: ROBINHOOD_EXPLORER_URL },
+    default: { name: "Blockscout", url: INK_EXPLORER_URL },
   },
   contracts: {
     multicall3: {
@@ -84,8 +104,8 @@ export const robinhoodChain = defineChain({
 });
 
 const publicClient = createPublicClient({
-  chain: robinhoodChain,
-  transport: http(ROBINHOOD_RPC_URL, {
+  chain: inkChain,
+  transport: http(INK_RPC_URL, {
     timeout: 8_000,
     retryCount: 1,
   }),
@@ -129,7 +149,7 @@ interface DexScreenerPair {
   };
 }
 
-interface DexScreenerSearchResponse {
+interface DexScreenerResponse {
   pairs?: DexScreenerPair[] | null;
 }
 
@@ -149,167 +169,278 @@ function formatCompactSupply(raw: bigint, decimals: number): string {
 }
 
 function extractUnderlyingFromSlipSymbol(slipSymbol: string): string {
-  // e.g. "cNVDA-126C" -> "NVDA", "pTSLA-345P" -> "TSLA"
+  // e.g. "cNVDA-145C" -> "NVDA", "pTSLA-370P" -> "TSLA", "cSPY-760C" -> "SPY"
   const head = slipSymbol.split("-")[0] ?? slipSymbol;
   if (head.length > 1 && (head[0] === "c" || head[0] === "p")) {
-    return head.slice(1).toUpperCase();
+    return normalizeUnderlyingTicker(head.slice(1));
   }
-  return head.toUpperCase();
+  return normalizeUnderlyingTicker(head);
 }
 
-function defaultMaxPayoutUsd(spotUsd: number, strikeUsd: number, isCall: boolean): number {
+function defaultMaxPayoutUsd(
+  spotUsd: number,
+  strikeUsd: number,
+  isCall: boolean
+): number {
   if (isCall) {
     return Math.max(10, Math.round(Math.max(spotUsd, strikeUsd) * 0.35));
   }
-  return Math.max(10, Math.round(Math.min(strikeUsd, Math.max(spotUsd, strikeUsd) * 0.35)));
+  return Math.max(
+    10,
+    Math.round(Math.min(strikeUsd, Math.max(spotUsd, strikeUsd) * 0.35))
+  );
 }
 
-async function fetchDexScreenerSymbol(
-  symbol: string
-): Promise<{ pair: DexScreenerPair | null; reachable: boolean }> {
+/**
+ * Compute USDG price per 1 xStock from a Uniswap V3 pool's slot0.sqrtPriceX96,
+ * respecting token0/token1 ordering and exact on-chain decimals (18 dec xStock vs 6 dec USDG).
+ */
+function computeV3UsdgSpotPrice({
+  sqrtPriceX96,
+  token0,
+  token1,
+  xStockAddress,
+  xStockDecimals,
+  usdgAddress,
+  usdgDecimals,
+}: {
+  sqrtPriceX96: bigint;
+  token0: `0x${string}`;
+  token1: `0x${string}`;
+  xStockAddress: `0x${string}`;
+  xStockDecimals: number;
+  usdgAddress: `0x${string}`;
+  usdgDecimals: number;
+}): number | null {
+  if (sqrtPriceX96 <= BigInt(0)) return null;
+  const ratio = Number(sqrtPriceX96) / Q96;
+  const rawPrice1Per0 = ratio * ratio;
+  if (!Number.isFinite(rawPrice1Per0) || rawPrice1Per0 <= 0) return null;
+
+  const t0 = token0.toLowerCase();
+  const t1 = token1.toLowerCase();
+  const xAddr = xStockAddress.toLowerCase();
+  const uAddr = usdgAddress.toLowerCase();
+
+  if (t0 === xAddr && t1 === uAddr) {
+    const price = rawPrice1Per0 * Math.pow(10, xStockDecimals - usdgDecimals);
+    return Number.isFinite(price) && price > 0 ? price : null;
+  }
+
+  if (t0 === uAddr && t1 === xAddr) {
+    const xStockPerUsdg =
+      rawPrice1Per0 * Math.pow(10, usdgDecimals - xStockDecimals);
+    if (!Number.isFinite(xStockPerUsdg) || xStockPerUsdg <= 0) return null;
+    const price = 1 / xStockPerUsdg;
+    return Number.isFinite(price) && price > 0 ? price : null;
+  }
+
+  return null;
+}
+
+async function fetchDexScreenerInkMetrics(
+  tokenAddresses: `0x${string}`[]
+): Promise<Map<string, DexScreenerPair>> {
+  const byToken = new Map<string, DexScreenerPair>();
+  if (tokenAddresses.length === 0) return byToken;
+
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7_500);
+  const timer = setTimeout(() => controller.abort(), 5_000);
   try {
     const res = await fetch(
-      `https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(symbol)}`,
+      `https://api.dexscreener.com/latest/dex/tokens/${tokenAddresses.join(",")}`,
       {
         signal: controller.signal,
         headers: { accept: "application/json" },
         cache: "no-store",
       }
     );
-    if (!res.ok) {
-      return { pair: null, reachable: false };
-    }
-    const data = (await res.json()) as DexScreenerSearchResponse;
+    if (!res.ok) return byToken;
+    const data = (await res.json()) as DexScreenerResponse;
     const pairs = Array.isArray(data.pairs) ? data.pairs : [];
-    const targetUpper = symbol.toUpperCase();
 
-    const matching = pairs.filter((pair) => {
-      if (pair.chainId !== "robinhood") return false;
-      const baseSym = pair.baseToken?.symbol?.trim().toUpperCase();
-      if (baseSym !== targetUpper) return false;
-      if (!pair.baseToken?.address || !isAddress(pair.baseToken.address)) {
-        return false;
+    for (const pair of pairs) {
+      if (pair.chainId !== "ink") continue;
+      const baseAddr = pair.baseToken?.address?.toLowerCase();
+      if (!baseAddr) continue;
+      const prev = byToken.get(baseAddr);
+      if (
+        !prev ||
+        (pair.liquidity?.usd ?? 0) > (prev.liquidity?.usd ?? 0)
+      ) {
+        byToken.set(baseAddr, pair);
       }
-      const priceNum = Number(pair.priceUsd);
-      if (!Number.isFinite(priceNum) || priceNum <= 0) return false;
-      return true;
-    });
-
-    if (matching.length === 0) {
-      return { pair: null, reachable: true };
     }
-
-    matching.sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0));
-    return { pair: matching[0], reachable: true };
   } catch {
-    return { pair: null, reachable: false };
+    // Optional enrichment only; on-chain V3 pool state is authoritative
   } finally {
     clearTimeout(timer);
   }
+  return byToken;
 }
 
-interface OnChainTokenMeta {
-  onChainSymbol: string | null;
-  decimals: number | null;
-  totalSupplyRaw: string | null;
-  totalSupplyFormatted: string | null;
-}
+async function fetchLiveInkXStockMarkets(): Promise<{
+  markets: UnderlyingMarket[];
+  unavailableSymbols: string[];
+}> {
+  const usdgAddr = SLIPS_CONTRACTS.usdg;
+  const contracts = INK_XSTOCK_SPECS.flatMap((spec) => [
+    {
+      address: spec.v3Pool,
+      abi: UNISWAP_V3_POOL_ABI,
+      functionName: "slot0" as const,
+    },
+    {
+      address: spec.v3Pool,
+      abi: UNISWAP_V3_POOL_ABI,
+      functionName: "token0" as const,
+    },
+    {
+      address: spec.v3Pool,
+      abi: UNISWAP_V3_POOL_ABI,
+      functionName: "token1" as const,
+    },
+    {
+      address: spec.token,
+      abi: ERC20_METADATA_ABI,
+      functionName: "symbol" as const,
+    },
+    {
+      address: spec.token,
+      abi: ERC20_METADATA_ABI,
+      functionName: "decimals" as const,
+    },
+    {
+      address: spec.token,
+      abi: ERC20_METADATA_ABI,
+      functionName: "totalSupply" as const,
+    },
+    {
+      address: spec.token,
+      abi: ERC20_ABI,
+      functionName: "balanceOf" as const,
+      args: [spec.v3Pool] as const,
+    },
+    {
+      address: usdgAddr,
+      abi: ERC20_ABI,
+      functionName: "balanceOf" as const,
+      args: [spec.v3Pool] as const,
+    },
+  ]);
 
-async function enrichTokensOnChain(
-  addresses: `0x${string}`[]
-): Promise<Map<string, OnChainTokenMeta>> {
-  const resultMap = new Map<string, OnChainTokenMeta>();
-  if (addresses.length === 0) return resultMap;
-
-  try {
-    const contracts = addresses.flatMap((address) => [
-      { address, abi: ERC20_METADATA_ABI, functionName: "symbol" as const },
-      { address, abi: ERC20_METADATA_ABI, functionName: "decimals" as const },
-      { address, abi: ERC20_METADATA_ABI, functionName: "totalSupply" as const },
-    ]);
-
-    const results = await publicClient.multicall({
+  const [mcResults, dexMetrics] = await Promise.all([
+    publicClient.multicall({
       contracts,
       allowFailure: true,
+    }),
+    fetchDexScreenerInkMetrics(INK_XSTOCK_SPECS.map((s) => s.token)),
+  ]);
+
+  const fetchedAt = new Date().toISOString();
+  const markets: UnderlyingMarket[] = [];
+  const unavailableSymbols: string[] = [];
+
+  for (let i = 0; i < INK_XSTOCK_SPECS.length; i++) {
+    const spec = INK_XSTOCK_SPECS[i];
+    const base = i * 8;
+    const slot0Res = mcResults[base];
+    const token0Res = mcResults[base + 1];
+    const token1Res = mcResults[base + 2];
+    const symRes = mcResults[base + 3];
+    const decRes = mcResults[base + 4];
+    const supRes = mcResults[base + 5];
+    const xBalRes = mcResults[base + 6];
+    const uBalRes = mcResults[base + 7];
+
+    if (
+      slot0Res?.status !== "success" ||
+      token0Res?.status !== "success" ||
+      token1Res?.status !== "success"
+    ) {
+      unavailableSymbols.push(spec.symbol);
+      continue;
+    }
+
+    const slot0 = slot0Res.result as readonly [
+      bigint,
+      number,
+      number,
+      number,
+      number,
+      number,
+      boolean,
+    ];
+    const token0 = token0Res.result as `0x${string}`;
+    const token1 = token1Res.result as `0x${string}`;
+    const onChainSymbol =
+      symRes?.status === "success" ? String(symRes.result) : spec.xStockSymbol;
+    const decimals =
+      decRes?.status === "success" ? Number(decRes.result) : 18;
+    const supplyBigInt =
+      supRes?.status === "success" ? (supRes.result as bigint) : null;
+
+    const spotUsd = computeV3UsdgSpotPrice({
+      sqrtPriceX96: slot0[0],
+      token0,
+      token1,
+      xStockAddress: spec.token,
+      xStockDecimals: decimals,
+      usdgAddress: usdgAddr,
+      usdgDecimals: 6,
     });
 
-    let anySucceeded = false;
-    for (let i = 0; i < addresses.length; i++) {
-      const symRes = results[i * 3];
-      const decRes = results[i * 3 + 1];
-      const supRes = results[i * 3 + 2];
-
-      const onChainSymbol =
-        symRes?.status === "success" ? String(symRes.result) : null;
-      const decimals =
-        decRes?.status === "success" ? Number(decRes.result) : null;
-      const supplyBigInt =
-        supRes?.status === "success" ? (supRes.result as bigint) : null;
-
-      if (onChainSymbol || decimals !== null || supplyBigInt !== null) {
-        anySucceeded = true;
-      }
-
-      resultMap.set(addresses[i].toLowerCase(), {
-        onChainSymbol,
-        decimals,
-        totalSupplyRaw: supplyBigInt !== null ? supplyBigInt.toString() : null,
-        totalSupplyFormatted:
-          supplyBigInt !== null && decimals !== null
-            ? formatCompactSupply(supplyBigInt, decimals)
-            : null,
-      });
+    if (spotUsd === null) {
+      unavailableSymbols.push(spec.symbol);
+      continue;
     }
 
-    if (anySucceeded) {
-      return resultMap;
-    }
-  } catch {
-    // Fall through to parallel readContract
+    const xPoolBal =
+      xBalRes?.status === "success"
+        ? Number(formatUnits(xBalRes.result as bigint, decimals))
+        : 0;
+    const uPoolBal =
+      uBalRes?.status === "success"
+        ? Number(formatUnits(uBalRes.result as bigint, 6))
+        : 0;
+    const onChainLiquidityUsd = uPoolBal + xPoolBal * spotUsd;
+
+    const dex = dexMetrics.get(spec.token.toLowerCase());
+    const liquidityUsd =
+      onChainLiquidityUsd > 0
+        ? onChainLiquidityUsd
+        : dex?.liquidity?.usd ?? 0;
+
+    markets.push({
+      symbol: spec.symbol,
+      name: spec.name,
+      address: spec.token,
+      quoteSymbol: "USDG",
+      dexId: "uniswap-v3",
+      pairAddress: spec.v3Pool,
+      pairUrl:
+        dex?.url || `${INK_EXPLORER_URL}/address/${spec.v3Pool}`,
+      blockscoutTokenUrl: `${INK_EXPLORER_URL}/token/${spec.token}`,
+      priceUsd: spotUsd,
+      priceChange24h:
+        typeof dex?.priceChange?.h24 === "number"
+          ? dex.priceChange.h24
+          : null,
+      liquidityUsd,
+      volume24h: dex?.volume?.h24 ?? 0,
+      onChainSymbol,
+      decimals,
+      totalSupplyRaw: supplyBigInt !== null ? supplyBigInt.toString() : null,
+      totalSupplyFormatted:
+        supplyBigInt !== null
+          ? formatCompactSupply(supplyBigInt, decimals)
+          : null,
+      status: "live",
+      updatedAt: fetchedAt,
+    });
   }
 
-  await Promise.all(
-    addresses.map(async (address) => {
-      const [symRes, decRes, supRes] = await Promise.allSettled([
-        publicClient.readContract({
-          address,
-          abi: ERC20_METADATA_ABI,
-          functionName: "symbol",
-        }),
-        publicClient.readContract({
-          address,
-          abi: ERC20_METADATA_ABI,
-          functionName: "decimals",
-        }),
-        publicClient.readContract({
-          address,
-          abi: ERC20_METADATA_ABI,
-          functionName: "totalSupply",
-        }),
-      ]);
-
-      const onChainSymbol =
-        symRes.status === "fulfilled" ? String(symRes.value) : null;
-      const decimals =
-        decRes.status === "fulfilled" ? Number(decRes.value) : null;
-      const supplyBigInt =
-        supRes.status === "fulfilled" ? (supRes.value as bigint) : null;
-
-      resultMap.set(address.toLowerCase(), {
-        onChainSymbol,
-        decimals,
-        totalSupplyRaw: supplyBigInt !== null ? supplyBigInt.toString() : null,
-        totalSupplyFormatted:
-          supplyBigInt !== null && decimals !== null
-            ? formatCompactSupply(supplyBigInt, decimals)
-            : null,
-      });
-    })
-  );
-
-  return resultMap;
+  return { markets, unavailableSymbols };
 }
 
 interface RawTrancheTuple {
@@ -335,43 +466,6 @@ interface RawTrancheTuple {
   vaultEnabled: boolean;
 }
 
-async function fetchWethUsdgPriceUsd(): Promise<number | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6_000);
-  try {
-    const res = await fetch(
-      `https://api.dexscreener.com/latest/dex/tokens/${SLIPS_CONTRACTS.weth}`,
-      {
-        signal: controller.signal,
-        headers: { accept: "application/json" },
-        cache: "no-store",
-      }
-    );
-    if (!res.ok) return null;
-    const data = (await res.json()) as DexScreenerSearchResponse;
-    const pairs = Array.isArray(data.pairs) ? data.pairs : [];
-    const rhPairs = pairs.filter((pair) => {
-      if (pair.chainId !== "robinhood") return false;
-      const baseSym = pair.baseToken?.symbol?.trim().toUpperCase();
-      if (baseSym !== "WETH" && baseSym !== "ETH") return false;
-      const priceNum = Number(pair.priceUsd);
-      return Number.isFinite(priceNum) && priceNum > 0;
-    });
-    if (rhPairs.length === 0) return null;
-    const usdgPairs = rhPairs.filter(
-      (p) => p.quoteToken?.symbol?.trim().toUpperCase() === "USDG"
-    );
-    const pool = usdgPairs.length > 0 ? usdgPairs : rhPairs;
-    pool.sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0));
-    const best = Number(pool[0]?.priceUsd);
-    return Number.isFinite(best) && best > 0 ? best : null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 async function fetchLiveProtocolOnChain(
   marketsByAddress: Map<string, UnderlyingMarket>
 ): Promise<{
@@ -379,7 +473,7 @@ async function fetchLiveProtocolOnChain(
   vaultSnapshot: VaultProtocolSnapshot | null;
 }> {
   try {
-    const [trancheIds, vaultMulticall, wethPriceUsd] = await Promise.all([
+    const [trancheIds, vaultMulticall] = await Promise.all([
       publicClient.readContract({
         address: SLIPS_CONTRACTS.slipsFactory,
         abi: SLIPS_FACTORY_ABI,
@@ -490,7 +584,6 @@ async function fetchLiveProtocolOnChain(
           },
         ],
       }),
-      fetchWethUsdgPriceUsd(),
     ]);
 
     const getBigInt = (idx: number): bigint =>
@@ -647,7 +740,7 @@ async function fetchLiveProtocolOnChain(
             side === "call"
               ? strikeUsd + markPricePerSlipUsd * 1000
               : Math.max(0, strikeUsd - markPricePerSlipUsd * 1000),
-          blockscoutTokenUrl: `${ROBINHOOD_EXPLORER_URL}/token/${raw.slipToken}`,
+          blockscoutTokenUrl: `${INK_EXPLORER_URL}/token/${raw.slipToken}`,
         });
       }
     }
@@ -671,9 +764,9 @@ async function fetchLiveProtocolOnChain(
       maxTrancheUtilizationBps: getNumber(11, 3500),
       maxSingleBuyUsdg: Number(formatUnits(maxSingleBuyRaw, 6)),
       cashOutCooldownSec: getNumber(13, 900),
-      maxQuoteAge: getNumber(9, 3600),
+      maxQuoteAge: getNumber(9, 1800),
       wethUsdgPoolFee: getNumber(10, 100),
-      wethPriceUsd,
+      wethPriceUsd: null,
       activeTrancheCount: onChainTranches.length,
       stakingToken,
       totalStakedRaw: totalStakedRaw.toString(),
@@ -697,7 +790,7 @@ function buildReferenceTranches(
   const tranches: ReferenceTranche[] = [];
   const seenKeys = new Set<string>();
 
-  // 1. Live on-chain 4663 tranches always lead the board
+  // 1. Live on-chain Ink 57073 canonical tranches always lead the board
   for (const live of onChainTranches) {
     const key = `${live.underlyingSymbol}-${live.side}`;
     seenKeys.add(key);
@@ -730,7 +823,7 @@ function buildReferenceTranches(
     });
   }
 
-  // 2. Supplement with additional permissionlessly-deployable 4663 stock option blueprints
+  // 2. Supplement with permissionlessly-deployable Ink xStock option blueprints
   const bySymbol = new Map(markets.map((m) => [m.symbol, m]));
   const blueprint: Array<{
     symbol: string;
@@ -738,13 +831,12 @@ function buildReferenceTranches(
     strikeMult: number;
     expiryDays: number;
   }> = [
+    { symbol: "NVDA", side: "call", strikeMult: 1.05, expiryDays: 30 },
     { symbol: "NVDA", side: "put", strikeMult: 0.95, expiryDays: 30 },
     { symbol: "TSLA", side: "call", strikeMult: 1.05, expiryDays: 30 },
-    { symbol: "COIN", side: "call", strikeMult: 1.06, expiryDays: 30 },
-    { symbol: "SPY", side: "call", strikeMult: 1.02, expiryDays: 30 },
-    { symbol: "AAPL", side: "put", strikeMult: 0.96, expiryDays: 30 },
-    { symbol: "GOOGL", side: "call", strikeMult: 1.05, expiryDays: 30 },
-    { symbol: "AMD", side: "call", strikeMult: 1.06, expiryDays: 30 },
+    { symbol: "TSLA", side: "put", strikeMult: 0.95, expiryDays: 30 },
+    { symbol: "SPY", side: "call", strikeMult: 1.03, expiryDays: 30 },
+    { symbol: "SPY", side: "put", strikeMult: 0.96, expiryDays: 30 },
   ];
 
   for (const item of blueprint) {
@@ -823,18 +915,18 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
         gasGweiRaw < 0.001
           ? gasGweiRaw.toFixed(6)
           : gasGweiRaw < 1
-          ? gasGweiRaw.toFixed(4)
-          : gasGweiRaw.toFixed(2);
+            ? gasGweiRaw.toFixed(4)
+            : gasGweiRaw.toFixed(2);
 
       const status: ChainStatus = {
-        chainId: ROBINHOOD_CHAIN_ID,
-        networkName: "Robinhood Chain",
-        rpcUrl: ROBINHOOD_RPC_URL,
+        chainId: INK_CHAIN_ID,
+        networkName: "Ink Mainnet",
+        rpcUrl: INK_RPC_URL,
         blockNumber: Number(block.number),
         blockTimestamp: Number(block.timestamp),
         gasPriceGwei,
         rpcLatencyMs: latencyMs,
-        explorerBaseUrl: ROBINHOOD_EXPLORER_URL,
+        explorerBaseUrl: INK_EXPLORER_URL,
         status: "online",
         fetchedAt: new Date().toISOString(),
       };
@@ -846,7 +938,7 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
       return status;
     } catch (err) {
       throw new UpstreamUnavailableError(
-        `Robinhood Chain 4663 RPC unavailable: ${
+        `Ink Mainnet (57073) RPC unavailable: ${
           err instanceof Error ? err.message : "unknown RPC error"
         }`,
         502
@@ -865,60 +957,17 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
       return marketsCache.value;
     }
 
-    const searchResults = await Promise.all(
-      TRACKED_SYMBOLS.map(async (symbol) => ({
-        symbol,
-        ...(await fetchDexScreenerSymbol(symbol)),
-      }))
-    );
-
-    const anyReachable = searchResults.some((r) => r.reachable);
-    const discovered = searchResults.filter(
-      (
-        r
-      ): r is {
-        symbol: (typeof TRACKED_SYMBOLS)[number];
-        pair: DexScreenerPair;
-        reachable: boolean;
-      } => r.pair !== null
-    );
-    const unavailableSymbols = searchResults
-      .filter((r) => r.pair === null)
-      .map((r) => r.symbol);
-
-    const tokenAddresses = discovered.map(
-      (d) => d.pair.baseToken!.address as `0x${string}`
-    );
-    const onChainMeta = await enrichTokensOnChain(tokenAddresses);
     const fetchedAt = new Date().toISOString();
+    let markets: UnderlyingMarket[] = [];
+    let unavailableSymbols: string[] = [];
 
-    const markets: UnderlyingMarket[] = discovered.map(({ symbol, pair }) => {
-      const address = pair.baseToken!.address as `0x${string}`;
-      const meta = onChainMeta.get(address.toLowerCase());
-      return {
-        symbol,
-        name: pair.baseToken?.name || `${symbol} Tokenized Stock`,
-        address,
-        quoteSymbol: pair.quoteToken?.symbol || "USD",
-        dexId: pair.dexId || "dex",
-        pairAddress: pair.pairAddress || "",
-        pairUrl:
-          pair.url ||
-          `https://dexscreener.com/robinhood/${pair.pairAddress ?? address}`,
-        blockscoutTokenUrl: `${ROBINHOOD_EXPLORER_URL}/token/${address}`,
-        priceUsd: Number(pair.priceUsd),
-        priceChange24h:
-          typeof pair.priceChange?.h24 === "number" ? pair.priceChange.h24 : null,
-        liquidityUsd: pair.liquidity?.usd ?? 0,
-        volume24h: pair.volume?.h24 ?? 0,
-        onChainSymbol: meta?.onChainSymbol ?? null,
-        decimals: meta?.decimals ?? null,
-        totalSupplyRaw: meta?.totalSupplyRaw ?? null,
-        totalSupplyFormatted: meta?.totalSupplyFormatted ?? null,
-        status: "live",
-        updatedAt: fetchedAt,
-      };
-    });
+    try {
+      const res = await fetchLiveInkXStockMarkets();
+      markets = res.markets;
+      unavailableSymbols = res.unavailableSymbols;
+    } catch {
+      unavailableSymbols = [...TRACKED_SYMBOLS];
+    }
 
     const marketsByAddress = new Map(
       markets.map((m) => [m.address.toLowerCase(), m])
@@ -927,16 +976,16 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
       marketsByAddress
     );
 
-    if (!anyReachable && onChainTranches.length === 0) {
+    if (markets.length === 0 && onChainTranches.length === 0) {
       throw new UpstreamUnavailableError(
-        "DexScreener upstream API is unreachable for Robinhood Chain (4663) pair discovery.",
+        "Ink Mainnet (57073) V3 xStock pool & SlipsVault reads are currently unavailable.",
         503
       );
     }
 
     const payload: MarketsPayload = {
-      chainId: ROBINHOOD_CHAIN_ID,
-      executionMode: "live-onchain-4663",
+      chainId: INK_CHAIN_ID,
+      executionMode: "live-onchain-57073",
       contracts: {
         slipsFactory: SLIPS_CONTRACTS.slipsFactory,
         slipsVault: SLIPS_CONTRACTS.slipsVault,
@@ -1016,7 +1065,7 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
     });
 
     return {
-      chainId: ROBINHOOD_CHAIN_ID,
+      chainId: INK_CHAIN_ID,
       target: SLIPS_CONTRACTS.slipsFactory,
       targetLabel: `SlipsFactory (${SLIPS_CONTRACTS.slipsFactory})`,
       functionName: "createTranche",
@@ -1034,7 +1083,7 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
         initialSpotE8: initialSpotE8.toString(),
       },
       calldata,
-      executionMode: "live-onchain-4663",
+      executionMode: "live-onchain-57073",
     };
   },
 
@@ -1054,7 +1103,7 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
       domain: {
         name: "Slips Market",
         version: "1",
-        chainId: ROBINHOOD_CHAIN_ID,
+        chainId: INK_CHAIN_ID,
         verifyingContract: SLIPS_CONTRACTS.slipsFactory,
       },
       primaryType: "MintIntent",
@@ -1098,7 +1147,7 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
   },
 
   async buildQuote(input): Promise<QuoteResponse> {
-    const cleanSymbol = input.symbol.trim().toUpperCase();
+    const cleanSymbol = normalizeUnderlyingTicker(input.symbol);
     let market: UnderlyingMarket | null = null;
     let matchingOnChainTranche: OnChainTranche | null = null;
     let resolvedSpot = input.spotUsd;
@@ -1141,7 +1190,7 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
       resolvedSpot <= 0
     ) {
       throw new UpstreamUnavailableError(
-        `No live Robinhood Chain (4663) spot price found for ${cleanSymbol}.`,
+        `No live Ink Mainnet (57073) V3 xStock spot price found for ${cleanSymbol}.`,
         404
       );
     }
@@ -1186,7 +1235,7 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
       matchingOnChainTranche,
       calldataPreview,
       eip712Intent,
-      executionMode: "live-onchain-4663",
+      executionMode: "live-onchain-57073",
       generatedAt: new Date().toISOString(),
     };
   },

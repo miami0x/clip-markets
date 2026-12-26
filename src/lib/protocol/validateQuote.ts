@@ -25,7 +25,7 @@ export function validateQuoteInput(raw: Record<string, unknown>): QuoteValidatio
   if (!symbolRaw || !/^[A-Z0-9.-]{1,12}$/.test(symbolRaw)) {
     return {
       ok: false,
-      error: "Invalid 'symbol': provide a valid ticker such as NVDA, TSLA, or MSTR.",
+      error: "Invalid 'symbol': provide a valid xStock ticker such as NVDA, TSLA, or SPY.",
     };
   }
 

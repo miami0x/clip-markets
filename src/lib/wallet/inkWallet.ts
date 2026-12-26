@@ -21,29 +21,29 @@ import {
 } from "@/lib/contracts/abis";
 import type { Eip712MintIntent, OnChainTranche } from "@/lib/protocol/types";
 
-export const ROBINHOOD_CHAIN_ID_DEC = 4663;
-export const ROBINHOOD_CHAIN_ID_HEX = "0x1237";
-export const ROBINHOOD_RPC_PUBLIC = "https://rpc.mainnet.chain.robinhood.com";
-export const ROBINHOOD_EXPLORER_PUBLIC = "https://robinhoodchain.blockscout.com";
+export const INK_CHAIN_ID_DEC = 57073;
+export const INK_CHAIN_ID_HEX = "0xdef1";
+export const INK_RPC_PUBLIC = "https://rpc-gel.inkonchain.com";
+export const INK_EXPLORER_PUBLIC = "https://explorer.inkonchain.com";
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as const;
 export const SLIPS_WALLET_RDNS_STORAGE_KEY = "slips_wallet_rdns";
 const WALLET_REQUEST_TIMEOUT_MS = 25_000;
-export const SLIPS_VAULT_DEPLOY_BLOCK = BigInt(145459692);
+export const SLIPS_VAULT_DEPLOY_BLOCK = BigInt(64770793);
 
 const SLIPS_PURCHASED_EVENT = parseAbiItem(
   "event SlipsPurchased(bytes32 indexed trancheId, address indexed buyer, uint256 usdgIn, uint256 feeUsdg, uint256 slipsOut, uint256 reserveAdded, bool paidInEth)"
 );
 
-export const robinhoodClientChain = defineChain({
-  id: ROBINHOOD_CHAIN_ID_DEC,
-  name: "Robinhood Chain",
+export const inkClientChain = defineChain({
+  id: INK_CHAIN_ID_DEC,
+  name: "Ink Mainnet",
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   rpcUrls: {
-    default: { http: [ROBINHOOD_RPC_PUBLIC] },
+    default: { http: [INK_RPC_PUBLIC] },
   },
   blockExplorers: {
-    default: { name: "Blockscout", url: ROBINHOOD_EXPLORER_PUBLIC },
+    default: { name: "Blockscout", url: INK_EXPLORER_PUBLIC },
   },
   contracts: {
     multicall3: {
@@ -100,8 +100,8 @@ declare global {
 }
 
 const readClient = createPublicClient({
-  chain: robinhoodClientChain,
-  transport: http(ROBINHOOD_RPC_PUBLIC, {
+  chain: inkClientChain,
+  transport: http(INK_RPC_PUBLIC, {
     timeout: 10_000,
     retryCount: 1,
   }),
@@ -125,7 +125,7 @@ const WALLET_PRIORITY_RDNS: Record<string, number> = {
   "com.coinbase.wallet": 3,
   "me.rainbow": 4,
   "app.phantom": 5,
-  "com.robinhood.wallet": 6,
+  "com.kraken.wallet": 6,
   "com.trustwallet.app": 7,
   "com.okex.wallet": 8,
 };
@@ -350,7 +350,10 @@ export function getPreferredProvider(
     allowTronLink: boolean
   ): ResolvedWalletProvider | null => {
     const found = findDiscoveredByRdns(rdns);
-    if (found && (allowTronLink || !isTronLinkProvider(found.provider, found.info))) {
+    if (
+      found &&
+      (allowTronLink || !isTronLinkProvider(found.provider, found.info))
+    ) {
       return {
         provider: found.provider,
         rdns: found.info.rdns,
@@ -427,7 +430,7 @@ export function getPreferredProvider(
     };
   }
 
-  // 4. Other reputable EIP-6963 EVM wallets (Rabby, Coinbase, Rainbow, Phantom, etc.) excluding TronLink
+  // 4. Other reputable EIP-6963 EVM wallets (Rabby, Coinbase, Rainbow, Phantom, Kraken, etc.)
   if (eip6963NonTron.length > 0) {
     eip6963NonTron.sort((a, b) => getWalletPriority(a) - getWalletPriority(b));
     const best = eip6963NonTron[0];
@@ -439,7 +442,7 @@ export function getPreferredProvider(
     };
   }
 
-  // 5. Raw window.ethereum ONLY as final fallback if !window.ethereum.isTronLink (or literally nothing else exists)
+  // 5. Raw window.ethereum ONLY as final fallback if !window.ethereum.isTronLink
   if (window.ethereum && !isTronLinkProvider(window.ethereum)) {
     return {
       provider: window.ethereum,
@@ -487,7 +490,7 @@ export function getActiveWalletMeta(): {
   };
 }
 
-export function disconnectRobinhoodWallet(): void {
+export function disconnectInkWallet(): void {
   activeProvider = null;
   activeWalletRdns = null;
   activeWalletName = null;
@@ -560,20 +563,20 @@ export function formatWalletError(err: unknown): string {
       return msg.length > 180 ? `${msg.slice(0, 177)}...` : msg;
     }
   }
-  return "On-chain transaction failed on Robinhood Chain (4663).";
+  return "On-chain transaction failed on Ink Mainnet (57073).";
 }
 
-export async function switchOrAddRobinhoodChain(
+export async function switchOrAddInkChain(
   provider: Eip1193Provider
 ): Promise<void> {
   try {
     await requestWithTimeout(
       provider.request({
         method: "wallet_switchEthereumChain",
-        params: [{ chainId: ROBINHOOD_CHAIN_ID_HEX }],
+        params: [{ chainId: INK_CHAIN_ID_HEX }],
       }),
       WALLET_REQUEST_TIMEOUT_MS,
-      "Network switch timed out — open your wallet extension to approve Robinhood Chain (4663)."
+      "Network switch timed out — open your wallet extension to approve Ink Mainnet (57073)."
     );
   } catch (err: unknown) {
     const code = extractErrorCode(err);
@@ -583,20 +586,20 @@ export async function switchOrAddRobinhoodChain(
           method: "wallet_addEthereumChain",
           params: [
             {
-              chainId: ROBINHOOD_CHAIN_ID_HEX,
-              chainName: "Robinhood Chain",
+              chainId: INK_CHAIN_ID_HEX,
+              chainName: "Ink Mainnet",
               nativeCurrency: {
                 name: "Ether",
                 symbol: "ETH",
                 decimals: 18,
               },
-              rpcUrls: [ROBINHOOD_RPC_PUBLIC],
-              blockExplorerUrls: [ROBINHOOD_EXPLORER_PUBLIC],
+              rpcUrls: [INK_RPC_PUBLIC],
+              blockExplorerUrls: [INK_EXPLORER_PUBLIC],
             },
           ],
         }),
         WALLET_REQUEST_TIMEOUT_MS,
-        "Add network request timed out — open your wallet extension to approve Robinhood Chain (4663)."
+        "Add network request timed out — open your wallet extension to approve Ink Mainnet (57073)."
       );
     } else if (code === -32002) {
       throw new Error(
@@ -653,7 +656,7 @@ export async function restoreConnectedWallet(): Promise<{
   return null;
 }
 
-export async function connectRobinhoodWallet(preferredRdns?: string): Promise<{
+export async function connectInkWallet(preferredRdns?: string): Promise<{
   address: `0x${string}`;
   chainId: number;
   rdns: string | null;
@@ -671,7 +674,7 @@ export async function connectRobinhoodWallet(preferredRdns?: string): Promise<{
   const resolved = getPreferredProvider(preferredRdns);
   if (!resolved) {
     throw new Error(
-      "No EVM wallet detected. Install MetaMask, Rabby, or Coinbase Wallet to connect on Chain 4663."
+      "No EVM wallet detected. Install MetaMask, Rabby, or Coinbase Wallet to connect on Ink Mainnet (57073)."
     );
   }
 
@@ -688,12 +691,20 @@ export async function connectRobinhoodWallet(preferredRdns?: string): Promise<{
     const code = extractErrorCode(err);
     const msg =
       err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
-    if (code === -32002 || msg.includes("-32002") || msg.includes("already pending")) {
+    if (
+      code === -32002 ||
+      msg.includes("-32002") ||
+      msg.includes("already pending")
+    ) {
       throw new Error(
         "Wallet popup already open — open MetaMask extension to approve, or click Connect again."
       );
     }
-    if (code === 4001 || msg.includes("user rejected") || msg.includes("user denied")) {
+    if (
+      code === 4001 ||
+      msg.includes("user rejected") ||
+      msg.includes("user denied")
+    ) {
       throw new Error("Connection cancelled in wallet.");
     }
     throw err;
@@ -712,7 +723,7 @@ export async function connectRobinhoodWallet(preferredRdns?: string): Promise<{
   }
   notifyDiscoveryListeners();
 
-  await switchOrAddRobinhoodChain(provider);
+  await switchOrAddInkChain(provider);
 
   const chainHex = (await requestWithTimeout(
     provider.request({ method: "eth_chainId" }),
@@ -735,7 +746,7 @@ async function getReadyWalletClient() {
       "No EVM wallet detected. Connect MetaMask, Rabby, or Coinbase Wallet."
     );
   }
-  await switchOrAddRobinhoodChain(provider);
+  await switchOrAddInkChain(provider);
 
   const accounts = (await requestWithTimeout(
     provider.request({ method: "eth_accounts" }),
@@ -757,7 +768,7 @@ async function getReadyWalletClient() {
 
   const walletClient = createWalletClient({
     account,
-    chain: robinhoodClientChain,
+    chain: inkClientChain,
     transport: custom(provider),
   });
 
@@ -987,7 +998,9 @@ export async function fetchUserProtocolState(
     claimableCreatorFeesUsd: Number(formatUnits(claimableCreatorFeesRaw, 6)),
     stakingTokenAddress,
     stakingTokenBalanceRaw,
-    stakingTokenBalanceFormatted: Number(formatUnits(stakingTokenBalanceRaw, 18)),
+    stakingTokenBalanceFormatted: Number(
+      formatUnits(stakingTokenBalanceRaw, 18)
+    ),
     stakingTokenAllowanceRaw,
     stakedBalanceRaw,
     stakedBalanceFormatted: Number(formatUnits(stakedBalanceRaw, 18)),
@@ -1238,42 +1251,6 @@ export async function fetchUserLastBuyTimestamp(
   return Number(ts);
 }
 
-export async function fetchLiveWethPriceUsd(): Promise<number | null> {
-  try {
-    const res = await fetch(
-      `https://api.dexscreener.com/latest/dex/tokens/${SLIPS_CONTRACTS.weth}`,
-      { headers: { accept: "application/json" }, cache: "no-store" }
-    );
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      pairs?: Array<{
-        chainId?: string;
-        baseToken?: { symbol?: string };
-        quoteToken?: { symbol?: string };
-        priceUsd?: string;
-        liquidity?: { usd?: number };
-      }>;
-    };
-    const pairs = Array.isArray(data.pairs) ? data.pairs : [];
-    const rhPairs = pairs.filter((pair) => {
-      if (pair.chainId !== "robinhood") return false;
-      const base = pair.baseToken?.symbol?.trim().toUpperCase();
-      const price = Number(pair.priceUsd);
-      return (base === "WETH" || base === "ETH") && Number.isFinite(price) && price > 0;
-    });
-    if (rhPairs.length === 0) return null;
-    const usdgPairs = rhPairs.filter(
-      (p) => p.quoteToken?.symbol?.trim().toUpperCase() === "USDG"
-    );
-    const pool = usdgPairs.length > 0 ? usdgPairs : rhPairs;
-    pool.sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0));
-    const best = Number(pool[0]?.priceUsd);
-    return Number.isFinite(best) && best > 0 ? best : null;
-  } catch {
-    return null;
-  }
-}
-
 export async function quoteOnChainBuy(
   trancheId: `0x${string}`,
   usdgAmount6: bigint,
@@ -1382,25 +1359,6 @@ export async function approveAndBuySlips(
   });
   const receipt = await readClient.waitForTransactionReceipt({ hash: txHash });
   return { txHash, receipt, approvalTxHash };
-}
-
-export async function buySlipsWithEth(
-  trancheId: `0x${string}`,
-  ethWei: bigint,
-  minUsdgOut6: bigint,
-  minSlipsOut18: bigint
-): Promise<TxResult> {
-  const { walletClient, account } = await getReadyWalletClient();
-  const txHash = await walletClient.writeContract({
-    address: SLIPS_CONTRACTS.slipsVault,
-    abi: SLIPS_VAULT_ABI,
-    functionName: "buySlipsWithEth",
-    args: [trancheId, minUsdgOut6, minSlipsOut18],
-    value: ethWei,
-    account,
-  });
-  const receipt = await readClient.waitForTransactionReceipt({ hash: txHash });
-  return { txHash, receipt };
 }
 
 export async function approveAndMintSlips(
@@ -1727,7 +1685,7 @@ export async function watchSlipAsset(
   if (!provider) {
     throw new Error("No EIP-1193 wallet detected.");
   }
-  await switchOrAddRobinhoodChain(provider);
+  await switchOrAddInkChain(provider);
   const safeSymbol = symbol.slice(0, 11);
   const result = await provider.request({
     method: "wallet_watchAsset",
@@ -1756,7 +1714,7 @@ export async function signAndVerifyMintIntent(
     throw new Error("No EIP-1193 wallet provider found.");
   }
 
-  await switchOrAddRobinhoodChain(provider);
+  await switchOrAddInkChain(provider);
 
   const signature = (await provider.request({
     method: "eth_signTypedData_v4",

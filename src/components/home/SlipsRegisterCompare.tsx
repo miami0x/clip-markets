@@ -17,13 +17,13 @@ const MATRIX_ROWS = [
   {
     dimension: "Minimum Ticket Size",
     otc: "Locked to full-share maker lots or rigid 100-share contract walls.",
-    slips: "1 share = 1,000 slips — buy with native ETH or USDG down to cents.",
+    slips: "1 share = 1,000 slips — buy directly in USDG down to cents.",
   },
   {
     dimension: "Pricing & Discovery",
     otc: "Stale manual asks with wide bid-ask gaps between updates.",
     slips:
-      "Live Black-Scholes quotes synced on-chain with sub-second 4663 settlement.",
+      "Live Black-Scholes quotes synced on-chain with sub-second Ink settlement.",
   },
   {
     dimension: "DeFi Composability",
@@ -35,7 +35,7 @@ const MATRIX_ROWS = [
     dimension: "Exit Before Expiry",
     otc: "Hold to expiry or beg for a secondary OTC fill on your exact slot.",
     slips:
-      "Cash out directly against SlipsVault or swap slips on-chain at any 4663 block.",
+      "Cash out directly against SlipsVault or transfer slips on-chain at any Ink block.",
   },
 ] as const;
 
@@ -140,7 +140,7 @@ export function SlipsRegisterCompare() {
           <p className="font-mono text-[12px] text-[#525866] max-w-[440px]">
             Drag the plate to compare locked, illiquid P2P option stalls on the
             left against fungible Slips Market ERC-20 option tokens pouring into
-            continuous 4663 liquidity on the right.
+            continuous Ink (57073) liquidity on the right.
           </p>
         </div>
 
@@ -149,12 +149,12 @@ export function SlipsRegisterCompare() {
           ref={stageRef}
           className="mt-8 relative border-2 border-[#111318] bg-[#F2F3F5] aspect-[16/9] min-h-[260px] max-h-[580px] w-full select-none overflow-hidden shadow-[6px_6px_0px_#111318]"
         >
-          {/* RIGHT PLATE (In-Register / SLIPS ERC-20 TOKENS · 4663 LIQUID) */}
+          {/* RIGHT PLATE (In-Register / SLIPS ERC-20 TOKENS · INK 57073 LIQUID) */}
           <div className="absolute inset-0 bg-[#F2F3F5]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/plates/slips-pool-plate.jpeg"
-              alt="Slips Market ERC-20 option slips pouring into continuous Robinhood Chain 4663 liquidity basin"
+              alt="Slips Market ERC-20 option slips pouring into continuous Ink Mainnet 57073 liquidity basin"
               loading="eager"
               decoding="sync"
               className="w-full h-full object-cover block"
@@ -167,7 +167,7 @@ export function SlipsRegisterCompare() {
 
             <div className="pointer-events-none absolute top-3 right-3 sm:top-5 sm:right-5 bg-[#FFFFFF]/95 border border-[#111318] px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-right shadow-[3px_3px_0px_#111318]">
               <div className="font-mono text-[8.5px] sm:text-[10px] uppercase tracking-[0.12em] text-[#7C69FF] font-semibold">
-                IN REGISTER · CHAIN 4663 LIQUID
+                IN REGISTER · INK 57073 LIQUID
               </div>
               <div className="font-pixel text-[12px] sm:text-[19px] leading-tight text-[#111318] mt-0.5">
                 SLIPS ERC-20 TOKENS
@@ -179,7 +179,7 @@ export function SlipsRegisterCompare() {
                 1 SHARE = 1,000 SLIPS
               </span>
               <span className="hidden md:inline px-2.5 py-1 bg-[#FFFFFF]/95 border border-[#111318] text-[#111318]">
-                1-CLICK ETH / USDG · VAULT EXIT
+                DIRECT USDG · VAULT EXIT
               </span>
             </div>
           </div>

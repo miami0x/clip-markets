@@ -20,23 +20,23 @@ import {
   approveAndDepositVaultLiquidity,
   claimCreatorFees,
   claimStakingYield,
-  connectRobinhoodWallet,
+  connectInkWallet,
   DEFAULT_VAULT_MAX_SINGLE_BUY_USDG,
   DEFAULT_VAULT_MAX_TRANCHE_UTILIZATION_BPS,
-  disconnectRobinhoodWallet,
+  disconnectInkWallet,
   fetchUserProtocolState,
   formatWalletError,
   getEthereumProvider,
+  INK_EXPLORER_PUBLIC,
   pauseVault,
   restoreConnectedWallet,
   restoreVaultNormalLimits,
-  ROBINHOOD_EXPLORER_PUBLIC,
   stakeSlipsToken,
   truncateAddress,
   unstakeSlipsToken,
   withdrawVaultLiquidity,
   type UserProtocolState,
-} from "@/lib/wallet/robinhoodWallet";
+} from "@/lib/wallet/inkWallet";
 import { SLIPS_GITHUB_URL, SLIPS_X_URL } from "@/lib/siteConfig";
 import { Odometer } from "@/components/motion/Odometer";
 import { TopbarSocialCluster } from "@/components/TopbarSocialCluster";
@@ -187,7 +187,7 @@ export function StakeApp({
       setWalletNotice(null);
       setWalletConnecting(true);
       try {
-        const res = await connectRobinhoodWallet(preferredRdns);
+        const res = await connectInkWallet(preferredRdns);
         setWalletAddress(res.address);
         setWalletName(res.walletName);
         return res.address;
@@ -202,7 +202,7 @@ export function StakeApp({
   );
 
   const handleDisconnectWallet = useCallback(() => {
-    disconnectRobinhoodWallet();
+    disconnectInkWallet();
     setWalletAddress(null);
     setWalletName(null);
     setUserState(null);
@@ -449,7 +449,7 @@ export function StakeApp({
   const handleEmergencyFreeze = () => {
     setConfirmFreeze(false);
     void runTx(
-      "Emergency Freeze active — SlipsVault.pause() confirmed on 4663",
+      "Emergency Freeze active — SlipsVault.pause() confirmed on Ink (57073)",
       "Calling SlipsVault.pause() to halt new vault buys immediately…",
       () => pauseVault()
     );
@@ -459,7 +459,7 @@ export function StakeApp({
     setConfirmFreeze(false);
     void runTx(
       "Restored SlipsVault normal limits (Active · $50 max buy · 35% cap)",
-      "Restoring SlipsVault normal limits & unpausing on 4663…",
+      "Restoring SlipsVault normal limits & unpausing on Ink (57073)…",
       () => restoreVaultNormalLimits()
     );
   };
@@ -510,7 +510,7 @@ export function StakeApp({
               >
                 <span className="w-2 h-2 bg-[#0E9F6E]" />
                 <span>
-                  4663 · #{chainStatus.blockNumber.toLocaleString("en-US")}
+                  INK 57073 · #{chainStatus.blockNumber.toLocaleString("en-US")}
                 </span>
               </a>
             )}
@@ -521,7 +521,7 @@ export function StakeApp({
               connecting={walletConnecting}
               onConnect={handleConnectWallet}
               onDisconnect={handleDisconnectWallet}
-              connectLabel="Connect 4663"
+              connectLabel="Connect Ink"
               variant="header"
             />
           </div>
@@ -549,7 +549,7 @@ export function StakeApp({
           <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-6 flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#B8F83B] font-semibold">
-                ROBINHOOD CHAIN 4663 · 75% REAL USDG PROTOCOL FEES · ZERO LOCKUP
+                INK MAINNET (57073) · 75% REAL USDG PROTOCOL FEES · ZERO LOCKUP
               </div>
               <h1 className="font-pixel text-[24px] sm:text-[34px] leading-tight uppercase mt-1">
                 STAKING YIELD &amp; FEE DISCOUNTS
@@ -570,7 +570,7 @@ export function StakeApp({
                 className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
                 strokeWidth={1.75}
               />
-              SYNC 4663
+              SYNC INK
             </button>
           </div>
         </section>
@@ -656,7 +656,7 @@ export function StakeApp({
                   {txSuccess.label}
                 </span>
                 <a
-                  href={`${ROBINHOOD_EXPLORER_PUBLIC}/tx/${txSuccess.txHash}`}
+                  href={`${INK_EXPLORER_PUBLIC}/tx/${txSuccess.txHash}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-[#111318] underline font-semibold"
@@ -781,7 +781,7 @@ export function StakeApp({
                 {/* Verified Staking Contract Info */}
                 <div className="border border-[#111318] bg-[#FFFFFF] p-4 space-y-2 font-mono text-[11px]">
                   <div className="text-[10px] uppercase tracking-[0.12em] text-[#525866] font-semibold">
-                    VERIFIED 4663 STAKING &amp; REWARD CONTRACTS
+                    VERIFIED INK (57073) STAKING &amp; REWARD CONTRACTS
                   </div>
                   {[
                     {
@@ -824,7 +824,7 @@ export function StakeApp({
                           {copiedKey === row.key ? "Copied" : "Copy"}
                         </button>
                         <a
-                          href={`${ROBINHOOD_EXPLORER_PUBLIC}/address/${row.addr}`}
+                          href={`${INK_EXPLORER_PUBLIC}/address/${row.addr}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-0.5 text-[#7C69FF] hover:text-[#111318] font-semibold"
@@ -1103,7 +1103,7 @@ export function StakeApp({
                         Active Canonical Tranches
                       </div>
                       <div className="font-semibold text-[#111318] text-[13px] mt-0.5">
-                        {activeCanonicalCount} Live on 4663
+                        {activeCanonicalCount} Live on Ink
                       </div>
                     </div>
                   </div>
@@ -1332,7 +1332,7 @@ export function StakeApp({
                                     ).toFixed(2)})`
                                   : ""
                               }`
-                            : "Connect 4663 Wallet to Withdraw"}
+                            : "Connect Ink Wallet to Withdraw"}
                       </button>
                     </div>
                   )}
@@ -1465,7 +1465,7 @@ export function StakeApp({
               <span className="text-[#9482FF]">SLIPS</span> MARKET.
             </Link>
             <span className="text-[#B8F83B]">
-              4663
+              INK 57073
               {chainStatus
                 ? ` · #${chainStatus.blockNumber.toLocaleString("en-US")} · ${
                     chainStatus.gasPriceGwei
