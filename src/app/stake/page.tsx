@@ -5,9 +5,9 @@ import { slipsProtocolAdapter } from "@/lib/protocol/adapter";
 import { StakeApp } from "@/components/StakeApp";
 
 export const metadata: Metadata = {
-  title: "Stake & Real USDG Yield — Slips Market",
+  title: "Stake & Real USDT0 Yield — Slips Market",
   description:
-    "Stake on Ink Mainnet (57073) to earn 75% of Slips Market protocol fees in real USDG and unlock up to 50% automatic fee discounts.",
+    "Stake on Ink Mainnet (57073) to earn 75% of Slips Market protocol fees in real USDT0 and unlock up to 50% automatic fee discounts.",
 };
 
 async function LiveStakePage() {

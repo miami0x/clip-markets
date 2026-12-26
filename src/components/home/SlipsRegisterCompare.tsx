@@ -12,12 +12,12 @@ const MATRIX_ROWS = [
     dimension: "Liquidity Model",
     otc: "Isolated bilateral P2P order slots waiting for single counterparties.",
     slips:
-      "Fungible ERC-20 tranches backed directly by live SlipsVault USDG liquidity at stock-linked quotes.",
+      "Fungible ERC-20 tranches backed directly by live SlipsVault USDT0 liquidity at stock-linked quotes.",
   },
   {
     dimension: "Minimum Ticket Size",
     otc: "Locked to full-share maker lots or rigid 100-share contract walls.",
-    slips: "1 share = 1,000 slips — buy directly in USDG down to cents.",
+    slips: "1 share = 1,000 slips — buy directly in USDT0 down to cents.",
   },
   {
     dimension: "Pricing & Discovery",
@@ -179,7 +179,7 @@ export function SlipsRegisterCompare() {
                 1 SHARE = 1,000 SLIPS
               </span>
               <span className="hidden md:inline px-2.5 py-1 bg-[#FFFFFF]/95 border border-[#111318] text-[#111318]">
-                DIRECT USDG · VAULT EXIT
+                DIRECT USDT0 · VAULT EXIT
               </span>
             </div>
           </div>

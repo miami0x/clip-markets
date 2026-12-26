@@ -25,16 +25,16 @@ const MECHANIC_STEPS = [
   {
     num: "01",
     tag: "MODE A · BUY",
-    title: "Direct USDG Settlement",
-    desc: "Buy live OptionSlipERC20 tokens directly from SlipsVault using 6-decimal USDG on Ink Mainnet (57073) with zero swap slippage and instant solvency reservation.",
-    formulaA: "Slips_out = netUSDG × 1e20 / markPriceE8",
+    title: "Direct USDT0 Settlement",
+    desc: "Buy live OptionSlipERC20 tokens directly from SlipsVault using 6-decimal USDT0 on Ink Mainnet (57073) with zero swap slippage and instant solvency reservation.",
+    formulaA: "Slips_out = netUSDT0 × 1e20 / markPriceE8",
     formulaB: "Fee = 0.40% (up to 50% off for stakers)",
   },
   {
     num: "02",
     tag: "MODE B · MINT",
     title: "Mint 1,000 Slips Per Share",
-    desc: "Self-backed minters deposit 100% isolated USDG max-payout collateral into SlipsVault to mint 1,000 fungible ERC-20 slips per share — completely segregated from LP reserves.",
+    desc: "Self-backed minters deposit 100% isolated USDT0 max-payout collateral into SlipsVault to mint 1,000 fungible ERC-20 slips per share — completely segregated from LP reserves.",
     formulaA: "Slips_minted = Shares × 1,000",
     formulaB: "Collateral   = Shares × maxPayoutPerShare",
   },
@@ -43,14 +43,14 @@ const MECHANIC_STEPS = [
     tag: "LIQUIDITY",
     title: "Exit Early or Transfer 24/7",
     desc: "Primary buys & exits execute directly against SlipsVault at live keeper-synced quotes (4% spread, 15m cooldown). Hold zero-tax ERC-20 slips in any wallet or optionally list single-sided Uniswap V3 asks.",
-    formulaA: "CashOut = grossUSDG - spread(4.0%) - fee",
+    formulaA: "CashOut = grossUSDT0 - spread(4.0%) - fee",
     formulaB: "15m Cooldown · 25% Creator · 75% Stakers",
   },
   {
     num: "04",
     tag: "SETTLEMENT",
-    title: "Exercise & Real USDG Yield",
-    desc: "After expiry, holders exercise in-the-money slips for exact USDG intrinsic payout up to maxPayoutPerShare, while out-of-the-money writers reclaim 100% of residual collateral.",
+    title: "Exercise & Real USDT0 Yield",
+    desc: "After expiry, holders exercise in-the-money slips for exact USDT0 intrinsic payout up to maxPayoutPerShare, while out-of-the-money writers reclaim 100% of residual collateral.",
     formulaA: "Payout_call = min(max(S_T - K, 0), Cap)",
     formulaB: "Breakeven   = K + (MarkSlip × 1,000)",
   },
@@ -151,7 +151,7 @@ export function SlipsMechanicsTour({
             </div>
             <Decode
               as="h2"
-              text="FROM USDG TO *ERC-20 OPTION SLIP.*"
+              text="FROM USDT0 TO *ERC-20 OPTION SLIP.*"
               className="font-pixel text-[24px] sm:text-[36px] leading-[1.08] text-[#111318] mt-1.5 uppercase"
             />
           </div>

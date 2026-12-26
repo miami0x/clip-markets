@@ -99,15 +99,15 @@ export interface OnChainTranche {
   quoteUpdatedAt: number;
   vaultSoldSlips: number;
   vaultSoldSlipsRaw: string;
-  vaultReservedUsdg: number;
+  vaultReservedUsdt0: number;
   writerMintedSlips: number;
   settled: boolean;
   settlementSpotUsd: number;
   payoutPerShareUsd: number;
-  exercisePoolUsdg: number;
+  exercisePoolUsdt0: number;
   vaultEnabled: boolean;
-  maxBuyableUsdg: number;
-  maxBuyableUsdgRaw: string;
+  maxBuyableUsdt0: number;
+  maxBuyableUsdt0Raw: string;
   ivPct: number;
   delta: number;
   breakeven: number;
@@ -121,27 +121,27 @@ export interface StakingDiscountTier {
 }
 
 export interface VaultProtocolSnapshot {
-  vaultBackingUsdg: number;
-  availableLiquidityUsdg: number;
-  totalVaultReservedUsdg: number;
-  totalWriterCollateralUsdg: number;
-  totalUnclaimedCreatorFeesUsdg: number;
-  totalExercisePoolsUsdg: number;
+  vaultBackingUsdt0: number;
+  availableLiquidityUsdt0: number;
+  totalVaultReservedUsdt0: number;
+  totalWriterCollateralUsdt0: number;
+  totalUnclaimedCreatorFeesUsdt0: number;
+  totalExercisePoolsUsdt0: number;
   protocolFeeBps: number;
   creatorFeeShareBps: number;
   cashOutSpreadBps: number;
   maxTrancheUtilizationBps: number;
-  maxSingleBuyUsdg: number;
+  maxSingleBuyUsdt0: number;
   cashOutCooldownSec: number;
   maxQuoteAge: number;
-  wethUsdgPoolFee: number;
+  wethSettlementPoolFee: number;
   wethPriceUsd: number | null;
   activeTrancheCount: number;
   stakingToken: `0x${string}` | null;
   totalStakedRaw: string;
   totalStakedFormatted: number;
-  totalFeesDistributedUsdg: number;
-  undistributedRewardsUsdg: number;
+  totalFeesDistributedUsdt0: number;
+  undistributedRewardsUsdt0: number;
   dripDurationSec: number;
   discountTiers: StakingDiscountTier[];
 }
@@ -156,7 +156,7 @@ export interface ReferenceTranche {
   settled?: boolean;
   quoteUpdatedAt?: number;
   vaultEnabled?: boolean;
-  maxBuyableUsdg?: number;
+  maxBuyableUsdt0?: number;
   symbol: string;
   underlyingAddress: `0x${string}`;
   side: OptionSide;
@@ -243,7 +243,7 @@ export interface MarketsPayload {
     slipsFactory: `0x${string}`;
     slipsVault: `0x${string}`;
     slipsStaking: `0x${string}`;
-    usdg: `0x${string}`;
+    usdt0: `0x${string}`;
     weth: `0x${string}`;
     swapRouter02: `0x${string}`;
   };

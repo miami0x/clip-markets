@@ -68,7 +68,7 @@ function formatCompactUsd(val: number): string {
   return `$${val.toFixed(0)}`;
 }
 
-function formatUsdgExact(val: number): string {
+function formatUsdt0Exact(val: number): string {
   if (val >= 1_000) {
     return `$${val.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
   }
@@ -434,7 +434,7 @@ export function SplitLandingApp({
                 Fractional ERC-20 xStock option slips on Ink Mainnet (57073).
               </span>{" "}
               1 share minted into 1,000 slips. Trade wNVDAx, wTSLAx, and wSPYx
-              options directly in USDG and stake for real USDG yield.
+              options directly in USDT0 and stake for real USDT0 yield.
             </p>
 
             {/* Action Row */}
@@ -815,11 +815,11 @@ export function SplitLandingApp({
                 <div className="mt-4 grid grid-cols-2 border border-[#111318] divide-x divide-y divide-[#111318] bg-[#F2F3F5] font-mono">
                   <div className="p-3">
                     <div className="text-[9.5px] uppercase text-[#525866]">
-                      Vault TVL (USDG)
+                      Vault TVL (USDT0)
                     </div>
                     <div className="text-[17px] font-semibold text-[#111318] mt-0.5">
                       {vaultSnapshot
-                        ? formatUsdgExact(vaultSnapshot.vaultBackingUsdg)
+                        ? formatUsdt0Exact(vaultSnapshot.vaultBackingUsdt0)
                         : "$0.00"}
                     </div>
                   </div>
@@ -829,7 +829,7 @@ export function SplitLandingApp({
                     </div>
                     <div className="text-[17px] font-semibold text-[#0E9F6E] mt-0.5">
                       {vaultSnapshot
-                        ? formatUsdgExact(vaultSnapshot.availableLiquidityUsdg)
+                        ? formatUsdt0Exact(vaultSnapshot.availableLiquidityUsdt0)
                         : "$0.00"}
                     </div>
                   </div>
@@ -844,11 +844,11 @@ export function SplitLandingApp({
                   </div>
                   <div className="p-3">
                     <div className="text-[9.5px] uppercase text-[#525866]">
-                      Staking Fees (USDG)
+                      Staking Fees (USDT0)
                     </div>
                     <div className="text-[17px] font-semibold text-[#111318] mt-0.5">
                       {vaultSnapshot
-                        ? formatUsdgExact(vaultSnapshot.totalFeesDistributedUsdg)
+                        ? formatUsdt0Exact(vaultSnapshot.totalFeesDistributedUsdt0)
                         : "$0.00"}
                     </div>
                   </div>
@@ -867,7 +867,7 @@ export function SplitLandingApp({
                       % per-tranche LP cap
                     </span>
                     <span className="px-2 py-0.5 border border-[#111318] bg-[#FFFFFF]">
-                      ${Math.round(vaultSnapshot?.maxSingleBuyUsdg ?? 50)} max
+                      ${Math.round(vaultSnapshot?.maxSingleBuyUsdt0 ?? 50)} max
                       order
                     </span>
                     <span className="px-2 py-0.5 border border-[#111318] bg-[#FFFFFF]">
@@ -908,7 +908,7 @@ export function SplitLandingApp({
                   onClick={() => setDrawerOpen(true)}
                   className="px-3.5 py-2 border border-[#111318] bg-[#B8F83B] hover:bg-[#CCFF66] font-mono text-[11px] font-semibold uppercase text-[#111318] cursor-pointer"
                 >
-                  Supply LP USDG
+                  Supply LP USDT0
                 </button>
               </div>
             </div>
@@ -1031,8 +1031,8 @@ export function SplitLandingApp({
               />
               <p className="font-mono text-[13px] text-[#FFFFFF]/90 leading-relaxed">
                 Buy fractional NVDA, TSLA, and SPY (wNVDAx, wTSLAx, wSPYx)
-                option slips directly with USDG, deploy permissionless tranches
-                for 25% of fees, or stake for real USDG yield and up to 50% fee
+                option slips directly with USDT0, deploy permissionless tranches
+                for 25% of fees, or stake for real USDT0 yield and up to 50% fee
                 discounts.
               </p>
             </div>

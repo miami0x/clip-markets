@@ -69,14 +69,14 @@ export function SlipsFractionalPress({
     {
       key: "collateral",
       label: "COLLATERAL RATIO",
-      metricLabel: "100% SOLVENT USDG BACKING",
+      metricLabel: "100% SOLVENT USDT0 BACKING",
       metricValue:
         maxPayout !== null
           ? `$${maxPayout.toFixed(0)} MAX PAYOUT / SHARE`
           : spotUsd !== null
             ? `1.00 ${sym} ($${spotUsd.toFixed(2)})`
-            : "100% RESERVED IN USDG",
-      detail: `Every call and put slip is 100% solvency-capped inside SlipsVault on Ink Mainnet (57073). Mode A buys reserve LP USDG automatically; Mode B minters lock isolated USDG collateral to mint 1,000 ${
+            : "100% RESERVED IN USDT0",
+      detail: `Every call and put slip is 100% solvency-capped inside SlipsVault on Ink Mainnet (57073). Mode A buys reserve LP USDT0 automatically; Mode B minters lock isolated USDT0 collateral to mint 1,000 ${
         slipTicker ?? "ERC-20"
       } slips per share.`,
     },
@@ -101,7 +101,7 @@ export function SlipsFractionalPress({
           ? `${activeSlip.expiryLabel} · K $${activeSlip.strike.toFixed(0)}`
           : "INK MAINNET 57073",
       detail:
-        "Trade and cash out early directly against SlipsVault at live keeper-synced quotes (4% spread, 15m cooldown), transfer ERC-20 slips freely or place optional single-sided V3 asks, or exercise ITM after expiry for locked USDG payout.",
+        "Trade and cash out early directly against SlipsVault at live keeper-synced quotes (4% spread, 15m cooldown), transfer ERC-20 slips freely or place optional single-sided V3 asks, or exercise ITM after expiry for locked USDT0 payout.",
     },
   ];
 
@@ -165,7 +165,7 @@ export function SlipsFractionalPress({
                     <strong className="font-mono text-[#0E9F6E]">
                       <Odometer value={`$${slipPrice.toFixed(4)}`} />
                     </strong>
-                    — making xStock option exposure buyable directly in USDG
+                    — making xStock option exposure buyable directly in USDT0
                     down to sub-cent sizing in any EVM wallet.
                   </>
                 ) : (
@@ -263,7 +263,7 @@ export function SlipsFractionalPress({
                   <Decode
                     as="span"
                     speed={22}
-                    text="01 · USDG IN"
+                    text="01 · USDT0 IN"
                     className="font-mono text-[10px] font-semibold uppercase text-[#111318]"
                   />
                 </div>
@@ -296,7 +296,7 @@ export function SlipsFractionalPress({
               {/* Mobile Legend Row */}
               <div className="sm:hidden mt-2 grid grid-cols-3 gap-1.5 font-mono text-[9px] font-semibold uppercase">
                 <div className="border border-[#111318] bg-[#F2F3F5] px-1.5 py-1 text-center">
-                  01 USDG IN
+                  01 USDT0 IN
                 </div>
                 <div className="border border-[#111318] bg-[#9482FF] text-[#FFFFFF] px-1.5 py-1 text-center">
                   02 VAULT DIE

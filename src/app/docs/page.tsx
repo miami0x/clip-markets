@@ -7,7 +7,7 @@ import { DocsApp } from "@/components/DocsApp";
 export const metadata: Metadata = {
   title: "Docs — Slips Market",
   description:
-    "Plain-English guide to fractional ERC-20 xStock option slips on Ink Mainnet (57073): direct USDG buying, pricing, direct-vault vs. Uniswap tradability, staking yield, LP math, and verified v2 contracts.",
+    "Plain-English guide to fractional ERC-20 xStock option slips on Ink Mainnet (57073): direct USDT0 buying, pricing, direct-vault vs. Uniswap tradability, staking yield, LP math, and verified v2 contracts.",
 };
 
 async function LiveDocsPage() {

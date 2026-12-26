@@ -40,10 +40,10 @@ export async function GET() {
             address: SLIPS_CONTRACTS.slipsStaking,
             blockscoutUrl: `${INK_EXPLORER_URL}/address/${SLIPS_CONTRACTS.slipsStaking}`,
           },
-          usdg: {
-            address: SLIPS_CONTRACTS.usdg,
+          usdt0: {
+            address: SLIPS_CONTRACTS.usdt0,
             decimals: 6,
-            blockscoutUrl: `${INK_EXPLORER_URL}/token/${SLIPS_CONTRACTS.usdg}`,
+            blockscoutUrl: `${INK_EXPLORER_URL}/token/${SLIPS_CONTRACTS.usdt0}`,
           },
           weth: {
             address: SLIPS_CONTRACTS.weth,
@@ -69,7 +69,7 @@ export async function GET() {
           ? {
               maxTrancheUtilizationBps:
                 marketsPayload.vaultSnapshot.maxTrancheUtilizationBps,
-              maxSingleBuyUsdg: marketsPayload.vaultSnapshot.maxSingleBuyUsdg,
+              maxSingleBuyUsdt0: marketsPayload.vaultSnapshot.maxSingleBuyUsdt0,
               cashOutSpreadBps: marketsPayload.vaultSnapshot.cashOutSpreadBps,
               cashOutCooldownSec:
                 marketsPayload.vaultSnapshot.cashOutCooldownSec,
@@ -88,9 +88,9 @@ export async function GET() {
           maxPayoutPerShareUsd: t.maxPayoutPerShareUsd,
           markPricePerSlipUsd: t.markPricePerSlipUsd,
           vaultEnabled: t.vaultEnabled,
-          maxBuyableUsdg: t.maxBuyableUsdg,
+          maxBuyableUsdt0: t.maxBuyableUsdt0,
           vaultSoldSlips: t.vaultSoldSlips,
-          vaultReservedUsdg: t.vaultReservedUsdg,
+          vaultReservedUsdt0: t.vaultReservedUsdt0,
           settled: t.settled,
           blockscoutTokenUrl: t.blockscoutTokenUrl,
         })),

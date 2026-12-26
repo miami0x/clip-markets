@@ -20,20 +20,24 @@ export const SLIPS_CONTRACTS = {
   explorerBaseUrl: "https://explorer.inkonchain.com",
   slipsFactory: parseAddressOrDefault(
     process.env.NEXT_PUBLIC_SLIPS_FACTORY_ADDRESS,
-    "0xF265b5F49AEaE801f3525e4B4Ed7AE22aFA92e27"
+    "0xf597883f0C1217f5F1fB199a83796270d04522d4"
   ),
   slipsVault: parseAddressOrDefault(
     process.env.NEXT_PUBLIC_SLIPS_VAULT_ADDRESS,
-    "0xBC21e7c0dFB00042eb3AED605d91CaaFFcBFd50B"
+    "0xD0e6fA26Bfb177c2bD36FbC499bDF15BED8C848C"
   ),
   slipsStaking: parseAddressOrDefault(
     process.env.NEXT_PUBLIC_SLIPS_STAKING_ADDRESS,
-    "0x1d08e89e138768101251Dfc3F0DEDF5A728948Ba"
+    "0x3813bF58d453A2785DacdC9FD971468279c2fB8D"
   ),
-  usdg: parseAddressOrDefault(
-    process.env.NEXT_PUBLIC_USDG_ADDRESS,
-    "0xe343167631d89B6Ffc58B88d6b7fB0228795491D"
+  // Ink USDT0 (6 dec) — protocol settlement, collateral, LP & staking reward asset
+  usdt0: parseAddressOrDefault(
+    process.env.NEXT_PUBLIC_USDT0_ADDRESS,
+    "0x0200C29006150606B650577BBE7B6248F58470c1"
   ),
+  // Read-only quote token (6 dec) inside Ink's Uniswap V3 xStock oracle pools ONLY
+  v3OracleQuoteUsd:
+    "0xe343167631d89B6Ffc58B88d6b7fB0228795491D" as `0x${string}`,
   weth: parseAddressOrDefault(
     process.env.NEXT_PUBLIC_WETH_ADDRESS,
     "0x4200000000000000000000000000000000000006"
@@ -77,9 +81,9 @@ export const SLIPS_CONTRACTS = {
       xStockSymbol: "wNVDAx",
       side: "call" as const,
       trancheId:
-        "0xba7ee5484032980dbd3e302f56809c03e4a386feb386e94cd5a080ac2655e611" as `0x${string}`,
-      slipToken: "0xc1ecbf07e994C66FA44AbE7DBa5B4aDed7b0BEa7" as `0x${string}`,
-      expiry: 1800861281,
+        "0x10630e6991972406e08b59982e3d3f25a29b6924b60e936761e32542dede05d7" as `0x${string}`,
+      slipToken: "0x11Ea5d9E6D2d94484d888ABe922723455bf2fF2c" as `0x${string}`,
+      expiry: 1800864581,
     },
     {
       symbol: "pNVDA-132P",
@@ -87,9 +91,9 @@ export const SLIPS_CONTRACTS = {
       xStockSymbol: "wNVDAx",
       side: "put" as const,
       trancheId:
-        "0x732e08f47b591769ef14837946a11b65fc599753f64f8ecf71872c446682ebe0" as `0x${string}`,
-      slipToken: "0x4fA714449BA234E73187Ec8Db01A9950C378490f" as `0x${string}`,
-      expiry: 1800861281,
+        "0x03a401c9c8825690671c954e3d793bae0a86b458ba88ab6e8394bb85c6f4d5d2" as `0x${string}`,
+      slipToken: "0x6297835616Ff75affd8569d2712666A3bb9DC74E" as `0x${string}`,
+      expiry: 1800864581,
     },
     {
       symbol: "cTSLA-410C",
@@ -97,9 +101,9 @@ export const SLIPS_CONTRACTS = {
       xStockSymbol: "wTSLAx",
       side: "call" as const,
       trancheId:
-        "0x2271c8a4e5c5535d7e1e223ff27f0ab935658a01d98e2a06f33913e4bb79dd54" as `0x${string}`,
-      slipToken: "0x7986e2cEEcD730b6096Ca06916a92Bbe7Ad5D7Ca" as `0x${string}`,
-      expiry: 1800861281,
+        "0x34f37ce630e020374c171ace3f7694fc771c92de5dbc05de7641aaf26f66e7d1" as `0x${string}`,
+      slipToken: "0x3b06b639942e377Cc752BB644364716083998cAA" as `0x${string}`,
+      expiry: 1800864581,
     },
     {
       symbol: "pTSLA-370P",
@@ -107,9 +111,9 @@ export const SLIPS_CONTRACTS = {
       xStockSymbol: "wTSLAx",
       side: "put" as const,
       trancheId:
-        "0x3f9f67138ebfb9576e6661ac678ebd942aa4f0eb09e78af9bf8372b4f3e9af14" as `0x${string}`,
-      slipToken: "0x861D7F12c105353BE4F0Bdc99348C1aeb58425AA" as `0x${string}`,
-      expiry: 1800861281,
+        "0xa142e951b2487163825ef1a011933c54c4e197c3fac63777c314081c3a5ce0d1" as `0x${string}`,
+      slipToken: "0xDd8502EB545094473526A52a7bC301F291Fb0Aa7" as `0x${string}`,
+      expiry: 1800864581,
     },
     {
       symbol: "cSPY-760C",
@@ -117,9 +121,9 @@ export const SLIPS_CONTRACTS = {
       xStockSymbol: "wSPYx",
       side: "call" as const,
       trancheId:
-        "0x0ff5eb77689452e02ecab123934c87fb8944774762f4db3467e8c288b02c0141" as `0x${string}`,
-      slipToken: "0x751f2BA69B8aD5d145748EB03195F7D0F0A725b9" as `0x${string}`,
-      expiry: 1800861281,
+        "0x5d2a29fc932912e9b610afd9468dedcb0f719a9647202aa91dbf95cdbdc22e48" as `0x${string}`,
+      slipToken: "0xC9A0Ea771065aE877F9F37833b807b8d1056F699" as `0x${string}`,
+      expiry: 1800864581,
     },
   ],
 } as const;

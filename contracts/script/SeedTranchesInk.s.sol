@@ -9,12 +9,12 @@ import {SlipsFactory} from "../src/SlipsFactory.sol";
 import {SlipsVault} from "../src/SlipsVault.sol";
 
 /// @title SeedTranchesInk
-/// @notice Seeds 5 paired ~3x-capped canonical xStock tranches on Ink Mainnet (57073) with 30-day expiries.
+/// @notice Seeds 5 paired ~3x-capped canonical xStock tranches on Ink Mainnet (57073) settling in USDT0.
 contract SeedTranchesInk is Script {
     using SafeCast for uint256;
 
     // Verified Ink Mainnet (57073) addresses
-    address internal constant USDG = 0xe343167631d89B6Ffc58B88d6b7fB0228795491D;
+    address internal constant USDT0 = 0x0200C29006150606B650577BBE7B6248F58470c1;
     address internal constant WNVDAX = 0xa8ddb5Cd96b5222AFe198316E9A57CAA642850D5;
     address internal constant WTSLAX = 0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171;
     address internal constant WSPYX = 0xE7E553Cd128F0011777323A0b44a7b96EA1CB540;
@@ -26,46 +26,46 @@ contract SeedTranchesInk is Script {
 
         SlipsFactory factory = SlipsFactory(vm.envAddress("SLIPS_FACTORY"));
         SlipsVault vault = SlipsVault(vm.envAddress("SLIPS_VAULT"));
-        uint256 seedUsdgAmount = vm.envOr("SEED_USDG_AMOUNT", uint256(0));
+        uint256 seedUsdt0Amount = vm.envOr("SEED_USDT0_AMOUNT", uint256(0));
 
         uint64 expiry30d = (block.timestamp + 30 days).toUint64();
 
-        console2.log("=== Seeding Slips Market Ink (57073) Canonical Tranches ===");
+        console2.log("=== Seeding Slips Market Ink (57073 - USDT0) Canonical Tranches ===");
         console2.log("Expiry (30d ts):", expiry30d);
 
         vm.startBroadcast(deployerKey);
 
-        if (seedUsdgAmount > 0) {
-            uint256 usdgBalance = IERC20(USDG).balanceOf(deployer);
-            uint256 depositAmount = usdgBalance < seedUsdgAmount ? usdgBalance : seedUsdgAmount;
-            require(depositAmount > 0, "Deployer has 0 USDG for liquidity seed");
-            IERC20(USDG).approve(address(vault), depositAmount);
+        if (seedUsdt0Amount > 0) {
+            uint256 usdt0Balance = IERC20(USDT0).balanceOf(deployer);
+            uint256 depositAmount = usdt0Balance < seedUsdt0Amount ? usdt0Balance : seedUsdt0Amount;
+            require(depositAmount > 0, "Deployer has 0 USDT0 for liquidity seed");
+            IERC20(USDT0).approve(address(vault), depositAmount);
             vault.depositLiquidity(depositAmount);
         }
 
-        // 1. cNVDA-145C — Call, Spot $140.63, Strike $145.00, MaxPayout $12/share, Mark $0.003950/slip (~3.04x)
+        // 1. cNVDA-145C — Call, Spot $141.95, Strike $145.00, MaxPayout $12/share
         (bytes32 nvdaCallId, address nvdaCallSlip) = factory.createCanonicalTranche(
-            "Slips NVDA 145C 30D", "cNVDA-145C", WNVDAX, true, 145_00000000, expiry30d, 12e6, 395_000, 140_63000000
+            "Slips NVDA 145C 30D", "cNVDA-145C", WNVDAX, true, 145_00000000, expiry30d, 12e6, 367_000, 141_95000000
         );
 
-        // 2. pNVDA-132P — Put, Spot $140.63, Strike $132.00, MaxPayout $11/share, Mark $0.003650/slip (~3.01x)
+        // 2. pNVDA-132P — Put, Spot $141.95, Strike $132.00, MaxPayout $11/share
         (bytes32 nvdaPutId, address nvdaPutSlip) = factory.createCanonicalTranche(
-            "Slips NVDA 132P 30D", "pNVDA-132P", WNVDAX, false, 132_00000000, expiry30d, 11e6, 365_000, 140_63000000
+            "Slips NVDA 132P 30D", "pNVDA-132P", WNVDAX, false, 132_00000000, expiry30d, 11e6, 219_000, 141_95000000
         );
 
-        // 3. cTSLA-410C — Call, Spot $391.59, Strike $410.00, MaxPayout $50/share, Mark $0.016500/slip (~3.03x)
+        // 3. cTSLA-410C — Call, Spot $391.61, Strike $410.00, MaxPayout $50/share
         (bytes32 tslaCallId, address tslaCallSlip) = factory.createCanonicalTranche(
-            "Slips TSLA 410C 30D", "cTSLA-410C", WTSLAX, true, 410_00000000, expiry30d, 50e6, 1_650_000, 391_59000000
+            "Slips TSLA 410C 30D", "cTSLA-410C", WTSLAX, true, 410_00000000, expiry30d, 50e6, 1_268_000, 391_61000000
         );
 
-        // 4. pTSLA-370P — Put, Spot $391.59, Strike $370.00, MaxPayout $45/share, Mark $0.015000/slip (~3.00x)
+        // 4. pTSLA-370P — Put, Spot $391.61, Strike $370.00, MaxPayout $45/share
         (bytes32 tslaPutId, address tslaPutSlip) = factory.createCanonicalTranche(
-            "Slips TSLA 370P 30D", "pTSLA-370P", WTSLAX, false, 370_00000000, expiry30d, 45e6, 1_500_000, 391_59000000
+            "Slips TSLA 370P 30D", "pTSLA-370P", WTSLAX, false, 370_00000000, expiry30d, 45e6, 1_200_000, 391_61000000
         );
 
-        // 5. cSPY-760C — Call, Spot $745.11, Strike $760.00, MaxPayout $45/share, Mark $0.014800/slip (~3.04x)
+        // 5. cSPY-760C — Call, Spot $744.30, Strike $760.00, MaxPayout $45/share
         (bytes32 spyCallId, address spyCallSlip) = factory.createCanonicalTranche(
-            "Slips SPY 760C 30D", "cSPY-760C", WSPYX, true, 760_00000000, expiry30d, 45e6, 1_480_000, 745_11000000
+            "Slips SPY 760C 30D", "cSPY-760C", WSPYX, true, 760_00000000, expiry30d, 45e6, 1_031_000, 744_30000000
         );
 
         vm.stopBroadcast();
@@ -84,10 +84,5 @@ contract SeedTranchesInk is Script {
         string memory json = vm.serializeAddress(k, "cSPY_760C_slip", spyCallSlip);
 
         vm.writeJson(json, "./deployments/57073-tranches.json");
-        console2.log("cNVDA-145C:", nvdaCallSlip);
-        console2.log("pNVDA-132P:", nvdaPutSlip);
-        console2.log("cTSLA-410C:", tslaCallSlip);
-        console2.log("pTSLA-370P:", tslaPutSlip);
-        console2.log("cSPY-760C: ", spyCallSlip);
     }
 }

@@ -7,7 +7,7 @@ import { ClearingDeskApp } from "@/components/ClearingDeskApp";
 export const metadata: Metadata = {
   title: "Clearing Desk — Slips Market",
   description:
-    "Live Black-Scholes fractional xStock option slip pricer, interactive payoff curve, Greeks strip, and direct USDG execution on Ink Mainnet (57073).",
+    "Live Black-Scholes fractional xStock option slip pricer, interactive payoff curve, Greeks strip, and direct USDT0 execution on Ink Mainnet (57073).",
 };
 
 async function loadDeskData() {

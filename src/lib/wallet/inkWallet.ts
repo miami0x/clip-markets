@@ -29,7 +29,7 @@ export const INK_EXPLORER_PUBLIC = "https://explorer.inkonchain.com";
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as const;
 export const SLIPS_WALLET_RDNS_STORAGE_KEY = "slips_wallet_rdns";
 const WALLET_REQUEST_TIMEOUT_MS = 25_000;
-export const SLIPS_VAULT_DEPLOY_BLOCK = BigInt(64770793);
+export const SLIPS_VAULT_DEPLOY_BLOCK = BigInt(64774170);
 
 const SLIPS_PURCHASED_EVENT = parseAbiItem(
   "event SlipsPurchased(bytes32 indexed trancheId, address indexed buyer, uint256 usdgIn, uint256 feeUsdg, uint256 slipsOut, uint256 reserveAdded, bool paidInEth)"
@@ -778,16 +778,16 @@ async function getReadyWalletClient() {
 export interface UserProtocolState {
   ethBalanceWei: bigint;
   ethBalanceFormatted: number;
-  usdgBalanceRaw: bigint;
-  usdgBalanceFormatted: number;
-  usdgVaultAllowanceRaw: bigint;
+  usdt0BalanceRaw: bigint;
+  usdt0BalanceFormatted: number;
+  usdt0VaultAllowanceRaw: bigint;
   lpSharesRaw: bigint;
   totalLpSharesRaw: bigint;
-  vaultBackingUsdgRaw: bigint;
+  vaultBackingUsdt0Raw: bigint;
   availableLiquidityRaw: bigint;
   vaultOwner: `0x${string}` | null;
   vaultPaused: boolean;
-  vaultMaxSingleBuyUsdgRaw: bigint;
+  vaultMaxSingleBuyUsdt0Raw: bigint;
   vaultMaxTrancheUtilizationBps: number;
   claimableCreatorFeesRaw: bigint;
   claimableCreatorFeesUsd: number;
@@ -797,8 +797,8 @@ export interface UserProtocolState {
   stakingTokenAllowanceRaw: bigint;
   stakedBalanceRaw: bigint;
   stakedBalanceFormatted: number;
-  earnedUsdgRaw: bigint;
-  earnedUsdgFormatted: number;
+  earnedUsdt0Raw: bigint;
+  earnedUsdt0Formatted: number;
   feeDiscountPct: number;
   slipBalances: Record<string, { raw: bigint; formatted: number }>;
 }
@@ -813,13 +813,13 @@ export async function fetchUserProtocolState(
       allowFailure: true,
       contracts: [
         {
-          address: SLIPS_CONTRACTS.usdg,
+          address: SLIPS_CONTRACTS.usdt0,
           abi: ERC20_ABI,
           functionName: "balanceOf",
           args: [userAddress],
         },
         {
-          address: SLIPS_CONTRACTS.usdg,
+          address: SLIPS_CONTRACTS.usdt0,
           abi: ERC20_ABI,
           functionName: "allowance",
           args: [userAddress, SLIPS_CONTRACTS.slipsVault],
@@ -961,10 +961,10 @@ export async function fetchUserProtocolState(
     };
   }
 
-  const usdgBalanceRaw = getBig(0);
+  const usdt0BalanceRaw = getBig(0);
   const claimableCreatorFeesRaw = getBig(3);
   const stakedBalanceRaw = getBig(5);
-  const earnedUsdgRaw = getBig(6);
+  const earnedUsdt0Raw = getBig(6);
   const feeDiscountPct =
     baseCalls[7]?.status === "success" ? Number(baseCalls[7].result) : 0;
 
@@ -976,23 +976,23 @@ export async function fetchUserProtocolState(
     rawVaultOwner.toLowerCase() === ZERO_ADDRESS ? null : rawVaultOwner;
   const vaultPaused =
     baseCalls[12]?.status === "success" ? Boolean(baseCalls[12].result) : false;
-  const vaultMaxSingleBuyUsdgRaw = getBig(13);
+  const vaultMaxSingleBuyUsdt0Raw = getBig(13);
   const vaultMaxTrancheUtilizationBps =
     baseCalls[14]?.status === "success" ? Number(baseCalls[14].result) : 0;
 
   return {
     ethBalanceWei,
     ethBalanceFormatted: Number(formatUnits(ethBalanceWei, 18)),
-    usdgBalanceRaw,
-    usdgBalanceFormatted: Number(formatUnits(usdgBalanceRaw, 6)),
-    usdgVaultAllowanceRaw: getBig(1),
+    usdt0BalanceRaw,
+    usdt0BalanceFormatted: Number(formatUnits(usdt0BalanceRaw, 6)),
+    usdt0VaultAllowanceRaw: getBig(1),
     lpSharesRaw: getBig(2),
     totalLpSharesRaw: getBig(8),
-    vaultBackingUsdgRaw: getBig(9),
+    vaultBackingUsdt0Raw: getBig(9),
     availableLiquidityRaw: getBig(10),
     vaultOwner,
     vaultPaused,
-    vaultMaxSingleBuyUsdgRaw,
+    vaultMaxSingleBuyUsdt0Raw,
     vaultMaxTrancheUtilizationBps,
     claimableCreatorFeesRaw,
     claimableCreatorFeesUsd: Number(formatUnits(claimableCreatorFeesRaw, 6)),
@@ -1004,8 +1004,8 @@ export async function fetchUserProtocolState(
     stakingTokenAllowanceRaw,
     stakedBalanceRaw,
     stakedBalanceFormatted: Number(formatUnits(stakedBalanceRaw, 18)),
-    earnedUsdgRaw,
-    earnedUsdgFormatted: Number(formatUnits(earnedUsdgRaw, 6)),
+    earnedUsdt0Raw,
+    earnedUsdt0Formatted: Number(formatUnits(earnedUsdt0Raw, 6)),
     feeDiscountPct,
     slipBalances,
   };
@@ -1018,11 +1018,11 @@ export interface UserOpenPosition {
   hasBuyCostBasis: boolean;
   entrySourceLabel: "Vault Buy" | "Mint / Transfer";
   avgEntryPriceUsd: number | null;
-  costBasisUsdg: number | null;
+  costBasisUsdt0: number | null;
   liveMarkPriceUsd: number;
-  liveGrossValueUsdg: number;
-  liveNetCashOutUsdg: number;
-  unrealizedPnlUsdg: number | null;
+  liveGrossValueUsdt0: number;
+  liveNetCashOutUsdt0: number;
+  unrealizedPnlUsdt0: number | null;
   unrealizedPnlPct: number | null;
   spotUsd: number;
   isItm: boolean;
@@ -1173,29 +1173,29 @@ export async function fetchUserOpenPositions(
         ? spotUsd > tranche.strikeUsd
         : spotUsd < tranche.strikeUsd;
 
-    const liveGrossValueUsdg = slipBalanceFormatted * liveMarkPriceUsd;
-    const liveNetCashOutUsdg = tranche.settled
+    const liveGrossValueUsdt0 = slipBalanceFormatted * liveMarkPriceUsd;
+    const liveNetCashOutUsdt0 = tranche.settled
       ? slipBalanceFormatted * (tranche.payoutPerShareUsd / 1_000)
-      : liveGrossValueUsdg * spreadFactor;
+      : liveGrossValueUsdt0 * spreadFactor;
 
     const logSummary = buyLogsByTranche.get(tranche.trancheId.toLowerCase());
     let avgEntryPriceUsd: number | null = null;
-    let costBasisUsdg: number | null = null;
-    let unrealizedPnlUsdg: number | null = null;
+    let costBasisUsdt0: number | null = null;
+    let unrealizedPnlUsdt0: number | null = null;
     let unrealizedPnlPct: number | null = null;
     let hasBuyCostBasis = false;
 
     if (logSummary && logSummary.totalSlipsOutRaw > BigInt(0)) {
-      const totalUsdgIn = Number(formatUnits(logSummary.totalUsdgInRaw, 6));
+      const totalSpentUsdt0 = Number(formatUnits(logSummary.totalUsdgInRaw, 6));
       const totalSlipsOut = Number(
         formatUnits(logSummary.totalSlipsOutRaw, 18)
       );
-      if (totalSlipsOut > 0 && Number.isFinite(totalUsdgIn)) {
-        avgEntryPriceUsd = totalUsdgIn / totalSlipsOut;
-        costBasisUsdg = avgEntryPriceUsd * slipBalanceFormatted;
-        unrealizedPnlUsdg = liveNetCashOutUsdg - costBasisUsdg;
+      if (totalSlipsOut > 0 && Number.isFinite(totalSpentUsdt0)) {
+        avgEntryPriceUsd = totalSpentUsdt0 / totalSlipsOut;
+        costBasisUsdt0 = avgEntryPriceUsd * slipBalanceFormatted;
+        unrealizedPnlUsdt0 = liveNetCashOutUsdt0 - costBasisUsdt0;
         unrealizedPnlPct =
-          costBasisUsdg > 0 ? (unrealizedPnlUsdg / costBasisUsdg) * 100 : 0;
+          costBasisUsdt0 > 0 ? (unrealizedPnlUsdt0 / costBasisUsdt0) * 100 : 0;
         hasBuyCostBasis = true;
       }
     }
@@ -1207,11 +1207,11 @@ export async function fetchUserOpenPositions(
       hasBuyCostBasis,
       entrySourceLabel: hasBuyCostBasis ? "Vault Buy" : "Mint / Transfer",
       avgEntryPriceUsd,
-      costBasisUsdg,
+      costBasisUsdt0,
       liveMarkPriceUsd,
-      liveGrossValueUsdg,
-      liveNetCashOutUsdg,
-      unrealizedPnlUsdg,
+      liveGrossValueUsdt0,
+      liveNetCashOutUsdt0,
+      unrealizedPnlUsdt0,
       unrealizedPnlPct,
       spotUsd,
       isItm,
@@ -1219,11 +1219,11 @@ export async function fetchUserOpenPositions(
     };
   });
 
-  positions.sort((a, b) => b.liveNetCashOutUsdg - a.liveNetCashOutUsdg);
+  positions.sort((a, b) => b.liveNetCashOutUsdt0 - a.liveNetCashOutUsdt0);
   return positions;
 }
 
-export async function fetchMaxBuyableUsdg(
+export async function fetchMaxBuyableUsdt0(
   trancheId: `0x${string}`
 ): Promise<{ raw: bigint; formatted: number }> {
   const raw = await readClient.readContract({
@@ -1253,26 +1253,26 @@ export async function fetchUserLastBuyTimestamp(
 
 export async function quoteOnChainBuy(
   trancheId: `0x${string}`,
-  usdgAmount6: bigint,
+  usdt0Amount6: bigint,
   buyer: `0x${string}` = ZERO_ADDRESS
 ): Promise<{
   slipsOut: bigint;
-  feeUsdg: bigint;
-  netUsdg: bigint;
+  feeUsdt0: bigint;
+  netUsdt0: bigint;
   reserveNeeded: bigint;
   discountPct: number;
 }> {
-  const [slipsOut, feeUsdg, netUsdg, reserveNeeded, discountPct] =
+  const [slipsOut, feeUsdt0, netUsdt0, reserveNeeded, discountPct] =
     await readClient.readContract({
       address: SLIPS_CONTRACTS.slipsVault,
       abi: SLIPS_VAULT_ABI,
       functionName: "quoteBuySlips",
-      args: [trancheId, usdgAmount6, buyer],
+      args: [trancheId, usdt0Amount6, buyer],
     });
   return {
     slipsOut,
-    feeUsdg,
-    netUsdg,
+    feeUsdt0,
+    netUsdt0,
     reserveNeeded,
     discountPct: Number(discountPct),
   };
@@ -1283,12 +1283,12 @@ export async function quoteOnChainCashOut(
   slipAmount18: bigint,
   seller: `0x${string}` = ZERO_ADDRESS
 ): Promise<{
-  usdgOut: bigint;
-  spreadUsdg: bigint;
-  feeUsdg: bigint;
+  usdt0Out: bigint;
+  spreadUsdt0: bigint;
+  feeUsdt0: bigint;
   discountPct: number;
 }> {
-  const [usdgOut, spreadUsdg, feeUsdg, discountPct] =
+  const [usdt0Out, spreadUsdt0, feeUsdt0, discountPct] =
     await readClient.readContract({
       address: SLIPS_CONTRACTS.slipsVault,
       abi: SLIPS_VAULT_ABI,
@@ -1296,9 +1296,9 @@ export async function quoteOnChainCashOut(
       args: [trancheId, slipAmount18, seller],
     });
   return {
-    usdgOut,
-    spreadUsdg,
-    feeUsdg,
+    usdt0Out,
+    spreadUsdt0,
+    feeUsdt0,
     discountPct: Number(discountPct),
   };
 }
@@ -1340,13 +1340,13 @@ async function ensureErc20Allowance(
 
 export async function approveAndBuySlips(
   trancheId: `0x${string}`,
-  usdgAmount6: bigint,
+  usdt0Amount6: bigint,
   minSlipsOut18: bigint
 ): Promise<TxResult> {
   const approvalTxHash = await ensureErc20Allowance(
-    SLIPS_CONTRACTS.usdg,
+    SLIPS_CONTRACTS.usdt0,
     SLIPS_CONTRACTS.slipsVault,
-    usdgAmount6
+    usdt0Amount6
   );
 
   const { walletClient, account } = await getReadyWalletClient();
@@ -1354,7 +1354,7 @@ export async function approveAndBuySlips(
     address: SLIPS_CONTRACTS.slipsVault,
     abi: SLIPS_VAULT_ABI,
     functionName: "buySlips",
-    args: [trancheId, usdgAmount6, minSlipsOut18],
+    args: [trancheId, usdt0Amount6, minSlipsOut18],
     account,
   });
   const receipt = await readClient.waitForTransactionReceipt({ hash: txHash });
@@ -1388,7 +1388,7 @@ export async function approveAndMintSlips(
   const totalRequired = collateral + maxFee;
 
   const approvalTxHash = await ensureErc20Allowance(
-    SLIPS_CONTRACTS.usdg,
+    SLIPS_CONTRACTS.usdt0,
     SLIPS_CONTRACTS.slipsVault,
     totalRequired
   );
@@ -1441,14 +1441,14 @@ export async function createOnChainTranche(params: {
 export async function cashOutSlips(
   trancheId: `0x${string}`,
   slipAmount18: bigint,
-  minUsdgOut6: bigint
+  minUsdt0Out6: bigint
 ): Promise<TxResult> {
   const { walletClient, account } = await getReadyWalletClient();
   const txHash = await walletClient.writeContract({
     address: SLIPS_CONTRACTS.slipsVault,
     abi: SLIPS_VAULT_ABI,
     functionName: "cashOutSlips",
-    args: [trancheId, slipAmount18, minUsdgOut6],
+    args: [trancheId, slipAmount18, minUsdt0Out6],
     account,
   });
   const receipt = await readClient.waitForTransactionReceipt({ hash: txHash });
@@ -1485,12 +1485,12 @@ export async function claimCreatorFees(): Promise<TxResult> {
 }
 
 export async function approveAndDepositVaultLiquidity(
-  usdgAmount6: bigint
+  usdt0Amount6: bigint
 ): Promise<TxResult> {
   const approvalTxHash = await ensureErc20Allowance(
-    SLIPS_CONTRACTS.usdg,
+    SLIPS_CONTRACTS.usdt0,
     SLIPS_CONTRACTS.slipsVault,
-    usdgAmount6
+    usdt0Amount6
   );
 
   const { walletClient, account } = await getReadyWalletClient();
@@ -1498,7 +1498,7 @@ export async function approveAndDepositVaultLiquidity(
     address: SLIPS_CONTRACTS.slipsVault,
     abi: SLIPS_VAULT_ABI,
     functionName: "depositLiquidity",
-    args: [usdgAmount6],
+    args: [usdt0Amount6],
     account,
   });
   const receipt = await readClient.waitForTransactionReceipt({ hash: txHash });
@@ -1544,15 +1544,15 @@ export async function unpauseVault(): Promise<TxResult> {
   return { txHash, receipt };
 }
 
-export async function setVaultMaxSingleBuyUsdg(
-  maxSingleBuyUsdg6: bigint
+export async function setVaultMaxSingleBuyUsdt0(
+  maxSingleBuyUsdt06: bigint
 ): Promise<TxResult> {
   const { walletClient, account } = await getReadyWalletClient();
   const txHash = await walletClient.writeContract({
     address: SLIPS_CONTRACTS.slipsVault,
     abi: SLIPS_VAULT_ABI,
     functionName: "setMaxSingleBuyUsdg",
-    args: [maxSingleBuyUsdg6],
+    args: [maxSingleBuyUsdt06],
     account,
   });
   const receipt = await readClient.waitForTransactionReceipt({ hash: txHash });
@@ -1574,7 +1574,7 @@ export async function setVaultMaxTrancheUtilizationBps(
   return { txHash, receipt };
 }
 
-export const DEFAULT_VAULT_MAX_SINGLE_BUY_USDG = BigInt(50_000_000); // $50 USDG (6 decimals)
+export const DEFAULT_VAULT_MAX_SINGLE_BUY_USDT0 = BigInt(50_000_000); // $50 USDT0 (6 decimals)
 export const DEFAULT_VAULT_MAX_TRANCHE_UTILIZATION_BPS = 3500; // 35%
 
 export async function restoreVaultNormalLimits(): Promise<TxResult> {
@@ -1598,9 +1598,9 @@ export async function restoreVaultNormalLimits(): Promise<TxResult> {
 
   let lastResult: TxResult | null = null;
 
-  if (currentMaxBuy !== DEFAULT_VAULT_MAX_SINGLE_BUY_USDG) {
-    lastResult = await setVaultMaxSingleBuyUsdg(
-      DEFAULT_VAULT_MAX_SINGLE_BUY_USDG
+  if (currentMaxBuy !== DEFAULT_VAULT_MAX_SINGLE_BUY_USDT0) {
+    lastResult = await setVaultMaxSingleBuyUsdt0(
+      DEFAULT_VAULT_MAX_SINGLE_BUY_USDT0
     );
   }
 

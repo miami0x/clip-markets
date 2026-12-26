@@ -75,9 +75,9 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
             chainId: structured.chainId,
             executionMode: structured.executionMode,
             activeOnChainTranches: structured.onChainTranches?.length ?? 0,
-            vaultBackingUsdg: structured.vaultSnapshot?.vaultBackingUsdg ?? 0,
-            availableLiquidityUsdg:
-              structured.vaultSnapshot?.availableLiquidityUsdg ?? 0,
+            vaultBackingUsdt0: structured.vaultSnapshot?.vaultBackingUsdt0 ?? 0,
+            availableLiquidityUsdt0:
+              structured.vaultSnapshot?.availableLiquidityUsdt0 ?? 0,
             liveEquities: structured.markets.length,
             markets: structured.markets.map(
               (m: {
@@ -193,7 +193,7 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
             />
           </div>
           <p className="font-mono text-[12px] text-[#525866] max-w-[440px]">
-            One clearing hub connects retail EVM wallets, Ink V3 xStock/USDG
+            One clearing hub connects retail EVM wallets, Ink V3 xStock oracle
             price feeds, and autonomous agents querying live 57073 options via
             keyless JSON-RPC 2.0 MCP.
           </p>
@@ -244,10 +244,10 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
               <div className="border border-[#111318] bg-[#F2F3F5] p-3">
                 <div className="flex items-center gap-1.5 font-semibold text-[#7C69FF]">
                   <span className="w-2 h-2 bg-[#9482FF]" />
-                  USDG &amp; ERC-20
+                  USDT0 &amp; ERC-20
                 </div>
                 <div className="text-[#525866] mt-1">
-                  Direct USDG settlement + optional single-sided V3 asks
+                  Direct USDT0 settlement + optional single-sided V3 asks
                 </div>
               </div>
               <div className="border border-[#111318] bg-[#B8F83B]/30 p-3">
@@ -279,7 +279,7 @@ export function SlipsRoutingHub({ nvdaTranche }: SlipsRoutingHubProps) {
                 <strong className="text-[#111318]">
                   single-sided slip asks
                 </strong>{" "}
-                on Uniswap V3 (zero USDG LP at risk) for secondary DEX discovery
+                on Uniswap V3 (zero USDT0 LP at risk) for secondary DEX discovery
                 while{" "}
                 <code className="font-mono text-[11px] text-[#111318]">
                   SlipsVault

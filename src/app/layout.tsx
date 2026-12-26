@@ -37,7 +37,7 @@ export const metadata: Metadata = {
   metadataBase: siteUrl,
   title: "Slips Market — Fractional xStock Options as ERC-20 Slips on Ink",
   description:
-    "ERC-20 fractional xStock option slips on Ink Mainnet (57073). Trade NVDA (wNVDAx), TSLA (wTSLAx), and SPY (wSPYx) calls & puts at 1,000 slips per share with direct USDG settlement.",
+    "ERC-20 fractional xStock option slips on Ink Mainnet (57073). Trade NVDA (wNVDAx), TSLA (wTSLAx), and SPY (wSPYx) calls & puts at 1,000 slips per share with direct USDT0 settlement.",
   openGraph: {
     title: "Slips Market — Fractional xStock Options as ERC-20 Slips on Ink",
     description:

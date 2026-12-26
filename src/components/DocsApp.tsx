@@ -107,7 +107,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
   const maxUtilPct = Math.round(
     (vaultSnapshot?.maxTrancheUtilizationBps ?? 3500) / 100
   );
-  const maxOrderUsd = Math.round(vaultSnapshot?.maxSingleBuyUsdg ?? 50);
+  const maxOrderUsd = Math.round(vaultSnapshot?.maxSingleBuyUsdt0 ?? 50);
   const exitSpreadPct = (vaultSnapshot?.cashOutSpreadBps ?? 400) / 100;
   const cooldownMins = Math.round(
     (vaultSnapshot?.cashOutCooldownSec ?? 900) / 60
@@ -136,7 +136,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
     {
       key: "vault",
       name: "SlipsVault",
-      role: "Holds LP USDG, writer collateral, direct USDG buys, early exits & expiry payouts",
+      role: "Holds LP USDT0, writer collateral, direct USDT0 buys, early exits & expiry payouts",
       address: SLIPS_CONTRACTS.slipsVault,
       type: "CORE",
       url: `${INK_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsVault}`,
@@ -144,18 +144,18 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
     {
       key: "staking",
       name: "SlipsStaking",
-      role: "Streams 75% of protocol fees in USDG + enforces 1M / 5M / 10M discounts",
+      role: "Streams 75% of protocol fees in USDT0 + enforces 1M / 5M / 10M discounts",
       address: SLIPS_CONTRACTS.slipsStaking,
       type: "CORE",
       url: `${INK_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.slipsStaking}`,
     },
     {
-      key: "usdg",
-      name: "USDG (6 dec)",
+      key: "usdt0",
+      name: "USDT0 (6 dec)",
       role: "Settlement stablecoin for vault reserves, direct buys, collateral & staking yield",
-      address: SLIPS_CONTRACTS.usdg,
+      address: SLIPS_CONTRACTS.usdt0,
       type: "ASSET",
-      url: `${INK_EXPLORER_PUBLIC}/token/${SLIPS_CONTRACTS.usdg}`,
+      url: `${INK_EXPLORER_PUBLIC}/token/${SLIPS_CONTRACTS.usdt0}`,
     },
     {
       key: "weth",
@@ -168,7 +168,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
     {
       key: "router",
       name: "SwapRouter02",
-      role: "Uniswap V3 router on Ink (direct USDG settlement is default on Ink)",
+      role: "Uniswap V3 router on Ink (direct USDT0 settlement is default on Ink)",
       address: SLIPS_CONTRACTS.swapRouter02,
       type: "ROUTER",
       url: `${INK_EXPLORER_PUBLIC}/address/${SLIPS_CONTRACTS.swapRouter02}`,
@@ -290,7 +290,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
             <p className="font-mono text-[12.5px] sm:text-[13px] text-[#FFFFFF]/95 leading-relaxed">
               Everything you need to buy fractional xStock option slips, exit
               early or exercise at expiry, understand how Slips Market interacts
-              with Uniswap &amp; external DEXs, earn USDG yield, and verify
+              with Uniswap &amp; external DEXs, earn USDT0 yield, and verify
               every live Ink Mainnet (57073) contract.
             </p>
           </div>
@@ -369,7 +369,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
               <div className="flex justify-between">
                 <span className="text-[#525866]">Max Single Buy</span>
                 <span className="font-semibold text-[#111318]">
-                  ${maxOrderUsd} USDG
+                  ${maxOrderUsd} USDT0
                 </span>
               </div>
               <div className="flex justify-between">
@@ -455,7 +455,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                   <p className="text-[13px] text-[#525866] leading-relaxed">
                     Every tranche has an on-chain max payout per share (~3×
                     initial option cost) so SlipsVault locks 100% of your
-                    potential winning USDG payout the moment you buy.
+                    potential winning USDT0 payout the moment you buy.
                   </p>
                 </div>
               </div>
@@ -534,13 +534,13 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                   },
                   {
                     step: "STEP 03",
-                    title: "Slide USDG Size",
+                    title: "Slide USDT0 Size",
                     body: `Pick your dollar size ($5–$${maxOrderUsd}+) on the capacity-clamped slider. Chips above live vault capacity disable automatically.`,
                   },
                   {
                     step: "STEP 04",
-                    title: "Direct USDG Settlement",
-                    body: "Pay directly in 6-decimal USDG on Ink Mainnet with zero swap slippage — SlipsVault reserves max payout and mints your slips in one flow.",
+                    title: "Direct USDT0 Settlement",
+                    body: "Pay directly in 6-decimal USDT0 on Ink Mainnet with zero swap slippage — SlipsVault reserves max payout and mints your slips in one flow.",
                   },
                   {
                     step: "STEP 05",
@@ -591,11 +591,11 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                     Stock Spot + Time Decay
                   </h3>
                   <p className="text-[13px] text-[#525866] leading-relaxed">
-                    An automated keeper tracks live xStock/USDG Uniswap V3 pools
-                    (wNVDAx, wTSLAx, wSPYx) on Ink Mainnet (57073) and updates
-                    each tranche&apos;s on-chain Black-Scholes mark price for
-                    both stock moves and time remaining until expiry. If a quote
-                    is ever older than{" "}
+                    An automated keeper tracks live xStock Uniswap V3 oracle
+                    pools (wNVDAx, wTSLAx, wSPYx) on Ink Mainnet (57073) and
+                    updates each tranche&apos;s on-chain Black-Scholes mark
+                    price for both stock moves and time remaining until expiry.
+                    If a quote is ever older than{" "}
                     <strong className="text-[#111318]">
                       {quoteMaxAgeMins} minutes
                     </strong>
@@ -618,7 +618,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                     <code className="font-mono text-[11.5px] text-[#111318]">
                       SlipsVault
                     </code>{" "}
-                    for instant USDG. Early cash-outs carry a{" "}
+                    for instant USDT0. Early cash-outs carry a{" "}
                     <strong className="text-[#111318]">
                       {exitSpreadPct.toFixed(1)}% spread
                     </strong>{" "}
@@ -635,14 +635,14 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                     EXPIRY SETTLEMENT
                   </div>
                   <h3 className="font-pixel text-[15px] text-[#111318] uppercase">
-                    Exercise ITM for USDG
+                    Exercise ITM for USDT0
                   </h3>
                   <p className="text-[13px] text-[#525866] leading-relaxed">
                     At expiry, the tranche settles at the final stock spot price
-                    and moves the exact winning USDG into the tranche&apos;s
+                    and moves the exact winning USDT0 into the tranche&apos;s
                     dedicated exercise pool. Holders of in-the-money (ITM) slips
                     call <strong>Exercise</strong> (zero spread, zero cooldown)
-                    to burn slips and receive their locked USDG payout.
+                    to burn slips and receive their locked USDT0 payout.
                     Out-of-the-money (OTM) slips expire worthless ($0.00).
                   </p>
                 </div>
@@ -669,7 +669,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                 A common question from token traders is:{" "}
                 <em>
                   &ldquo;If slips are standard ERC-20 tokens, why don&apos;t I
-                  see a default Slip/USDG liquidity pool on Uniswap right after
+                  see a default Slip/USDT0 liquidity pool on Uniswap right after
                   buying?&rdquo;
                 </em>{" "}
                 The short answer: standard constant-product AMM pools are built
@@ -700,7 +700,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                         </div>
                       </td>
                       <td className="py-3.5 px-4 border-l border-[#111318] text-[#111318]">
-                        Buy directly with USDG (zero swap slippage), cash out
+                        Buy directly with USDT0 (zero swap slippage), cash out
                         early ({exitSpreadPct.toFixed(0)}% spread,{" "}
                         {cooldownMins}m cooldown), or exercise ITM at expiry
                         directly against{" "}
@@ -712,24 +712,24 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                       <td className="py-3.5 px-4 border-l border-[#111318] text-[#525866]">
                         Always tracks live Ink (57073) xStock V3 pool prices +
                         time decay via the on-chain keeper. Prevents stale DEX
-                        arbitrage and guarantees 100% solvent USDG payouts.
+                        arbitrage and guarantees 100% solvent USDT0 payouts.
                       </td>
                     </tr>
                     <tr className="bg-[#FCECEC]/45">
                       <td className="py-3.5 px-4 font-mono font-semibold text-[#D93838] whitespace-nowrap">
-                        Standard Slip/USDG AMM
+                        Standard Slip/USDT0 AMM
                         <div className="text-[10px] text-[#D93838]">
                           NOT DEFAULT
                         </div>
                       </td>
                       <td className="py-3.5 px-4 border-l border-[#111318] text-[#525866]">
-                        Two-sided 50/50 Slip + USDG liquidity pool on a DEX.
+                        Two-sided 50/50 Slip + USDT0 liquidity pool on a DEX.
                       </td>
                       <td className="py-3.5 px-4 border-l border-[#111318] text-[#525866]">
                         <strong>Avoided by design:</strong> whenever NVDA, TSLA,
                         or SPY moves, bots drain stale DEX prices, and if an
                         option expires OTM at $0, two-sided LPs lose 100% of
-                        their USDG.
+                        their USDT0.
                       </td>
                     </tr>
                     <tr className="bg-[#FFFFFF]">
@@ -742,13 +742,13 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                       <td className="py-3.5 px-4 border-l border-[#111318] text-[#111318]">
                         Holders or Mode B minters deposit{" "}
                         <strong>only slip tokens</strong> into a Uniswap V3
-                        concentrated range above current price (zero USDG LP
+                        concentrated range above current price (zero USDT0 LP
                         deposited).
                       </td>
                       <td className="py-3.5 px-4 border-l border-[#111318] text-[#525866]">
                         Makes a slip discoverable and buyable on{" "}
                         <strong>Uniswap &amp; external DEXs</strong> with zero
-                        USDG LP risk — while{" "}
+                        USDT0 LP risk — while{" "}
                         <code className="font-mono text-[11.5px] text-[#111318]">
                           SlipsVault
                         </code>{" "}
@@ -795,10 +795,10 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                       <strong className="text-[#111318]">
                         Mode B (Self-Backed Mint)
                       </strong>{" "}
-                      with isolated USDG collateral — they never touch shared
+                      with isolated USDT0 collateral — they never touch shared
                       canonical LP, and the creator earns{" "}
                       <strong className="text-[#111318]">
-                        25% of all USDG protocol fees
+                        25% of all USDT0 protocol fees
                       </strong>{" "}
                       on that strike.
                     </p>
@@ -812,14 +812,14 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                   </Link>
                 </div>
 
-                {/* 2. Stake for Real USDG Yield */}
+                {/* 2. Stake for Real USDT0 Yield */}
                 <div className="border border-[#111318] bg-[#F2F3F5] p-4 flex flex-col justify-between gap-3">
                   <div className="space-y-2">
                     <span className="px-2 py-0.5 bg-[#B8F83B] border border-[#111318] text-[#111318] font-mono text-[10px] font-semibold uppercase">
                       02 · STAKERS (75% FEES)
                     </span>
                     <h3 className="font-pixel text-[16px] text-[#111318] uppercase">
-                      Stake for Real USDG Yield
+                      Stake for Real USDT0 Yield
                     </h3>
                     <p className="text-[13px] text-[#525866] leading-relaxed">
                       <strong className="text-[#111318]">
@@ -829,7 +829,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                       <code className="font-mono text-[11px] text-[#111318]">
                         SlipsStaking
                       </code>{" "}
-                      in real 6-decimal USDG (zero lockup). Staking also unlocks
+                      in real 6-decimal USDT0 (zero lockup). Staking also unlocks
                       automatic trading fee discounts:
                     </p>
                     <div className="border border-[#111318] bg-[#FFFFFF] p-2.5 font-mono text-[11px] space-y-1">
@@ -866,13 +866,13 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                 <div className="border border-[#111318] bg-[#F2F3F5] p-4 flex flex-col justify-between gap-3">
                   <div className="space-y-2">
                     <span className="px-2 py-0.5 bg-[#111318] text-[#B8F83B] font-mono text-[10px] font-semibold uppercase">
-                      03 · VAULT LPS (USDG)
+                      03 · VAULT LPS (USDT0)
                     </span>
                     <h3 className="font-pixel text-[16px] text-[#111318] uppercase">
                       Provide Canonical Vault LP
                     </h3>
                     <p className="text-[13px] text-[#525866] leading-relaxed">
-                      Supply USDG into{" "}
+                      Supply USDT0 into{" "}
                       <code className="font-mono text-[11px] text-[#111318]">
                         SlipsVault
                       </code>{" "}
@@ -893,7 +893,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                       <div>
                         <strong className="text-[#D93838]">LP Risk:</strong>{" "}
                         LPs act as the counterparty to canonical options. If
-                        tranches finish deep ITM, reserved USDG pays winning
+                        tranches finish deep ITM, reserved USDT0 pays winning
                         holders; if they decay or expire OTM, LPs keep the
                         premiums.
                       </div>
@@ -903,7 +903,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                     href="/stake"
                     className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#111318] underline"
                   >
-                    Deposit USDG LP on /stake
+                    Deposit USDT0 LP on /stake
                     <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.75} />
                   </Link>
                 </div>
@@ -942,7 +942,7 @@ export function DocsApp({ initialChainStatus, initialMarkets }: DocsAppProps) {
                   {
                     badge: "GUARD 03",
                     title: `$${maxOrderUsd} Single-Buy Cap`,
-                    desc: `Orders are dynamically clamped on-chain by maxBuyableUsdg(trancheId), enforcing both the $${maxOrderUsd} max single order and live per-tranche capacity.`,
+                    desc: `Orders are dynamically clamped on-chain per tranche, enforcing both the $${maxOrderUsd} max single order and live per-tranche capacity.`,
                   },
                   {
                     badge: "GUARD 04",

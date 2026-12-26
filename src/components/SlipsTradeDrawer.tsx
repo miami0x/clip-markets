@@ -28,7 +28,7 @@ import {
   cashOutSlips,
   createOnChainTranche,
   exerciseSlips,
-  fetchMaxBuyableUsdg,
+  fetchMaxBuyableUsdt0,
   fetchUserLastBuyTimestamp,
   fetchUserOpenPositions,
   fetchUserProtocolState,
@@ -109,16 +109,16 @@ export function SlipsTradeDrawer({
 
   const [onChainBuyQuote, setOnChainBuyQuote] = useState<{
     slipsOut: bigint;
-    feeUsdg: bigint;
-    netUsdg: bigint;
+    feeUsdt0: bigint;
+    netUsdt0: bigint;
     reserveNeeded: bigint;
     discountPct: number;
   } | null>(null);
 
   const [onChainCashOutQuote, setOnChainCashOutQuote] = useState<{
-    usdgOut: bigint;
-    spreadUsdg: bigint;
-    feeUsdg: bigint;
+    usdt0Out: bigint;
+    spreadUsdt0: bigint;
+    feeUsdt0: bigint;
     discountPct: number;
   } | null>(null);
 
@@ -140,10 +140,10 @@ export function SlipsTradeDrawer({
   const effectiveMaxBuyableUsd =
     liveMaxBuyableUsd !== null
       ? liveMaxBuyableUsd
-      : liveTranche?.maxBuyableUsdg ?? 0;
+      : liveTranche?.maxBuyableUsdt0 ?? 0;
 
-  const vaultBackingUsdg = vaultSnapshot?.vaultBackingUsdg ?? 0;
-  const maxSingleBuyUsdg = vaultSnapshot?.maxSingleBuyUsdg ?? 50;
+  const vaultBackingUsdt0 = vaultSnapshot?.vaultBackingUsdt0 ?? 0;
+  const maxSingleBuyUsdt0 = vaultSnapshot?.maxSingleBuyUsdt0 ?? 50;
   const cashOutSpreadPct = (vaultSnapshot?.cashOutSpreadBps ?? 400) / 100;
   const cashOutCooldownSec = vaultSnapshot?.cashOutCooldownSec ?? 900;
   const maxTrancheUtilPct = Math.round(
@@ -154,7 +154,7 @@ export function SlipsTradeDrawer({
   const hasVaultCapacity =
     Boolean(liveTranche) &&
     isVaultEnabled &&
-    vaultBackingUsdg > 0 &&
+    vaultBackingUsdt0 > 0 &&
     effectiveMaxBuyableUsd > 0;
 
   const sliderMinUsd = hasVaultCapacity
@@ -162,7 +162,7 @@ export function SlipsTradeDrawer({
     : 5;
   const sliderMaxUsd = hasVaultCapacity
     ? Number(effectiveMaxBuyableUsd.toFixed(2))
-    : maxSingleBuyUsdg;
+    : maxSingleBuyUsdt0;
 
   const parsedOrderUsd = Number(orderUsdInput);
   const clampedOrderUsd =
@@ -197,7 +197,7 @@ export function SlipsTradeDrawer({
     }
     try {
       const [maxBuy, lastTs] = await Promise.all([
-        fetchMaxBuyableUsdg(liveTranche.trancheId),
+        fetchMaxBuyableUsdt0(liveTranche.trancheId),
         walletAddress
           ? fetchUserLastBuyTimestamp(liveTranche.trancheId, walletAddress)
           : Promise.resolve(0),
@@ -206,7 +206,7 @@ export function SlipsTradeDrawer({
       setLastBuyTimestampSec(lastTs);
       setNowSec(Math.floor(Date.now() / 1000));
     } catch {
-      // Fall back to snapshot maxBuyableUsdg
+      // Fall back to snapshot maxBuyableUsdt0
     }
   }, [liveTranche, walletAddress]);
 
@@ -339,7 +339,7 @@ export function SlipsTradeDrawer({
       ? fetchedDrawerPosition
       : null;
 
-  // Refresh user state + live maxBuyableUsdg + lastBuyTimestamp asynchronously
+  // Refresh user state + live maxBuyableUsdt0 + lastBuyTimestamp asynchronously
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
@@ -348,7 +348,7 @@ export function SlipsTradeDrawer({
       if (liveTranche) {
         try {
           const [maxBuy, lastTs] = await Promise.all([
-            fetchMaxBuyableUsdg(liveTranche.trancheId),
+            fetchMaxBuyableUsdt0(liveTranche.trancheId),
             walletAddress
               ? fetchUserLastBuyTimestamp(liveTranche.trancheId, walletAddress)
               : Promise.resolve(0),
@@ -377,7 +377,7 @@ export function SlipsTradeDrawer({
             }
           }
         } catch {
-          // Fall back to snapshot maxBuyableUsdg
+          // Fall back to snapshot maxBuyableUsdt0
         }
       }
 
@@ -404,7 +404,7 @@ export function SlipsTradeDrawer({
     };
   }, [open, walletAddress, liveTranche]);
 
-  // Live on-chain buy quote from SlipsVault.quoteBuySlips (direct USDG execution on Ink)
+  // Live on-chain buy quote from SlipsVault.quoteBuySlips (direct USDT0 execution on Ink)
   useEffect(() => {
     if (!open || !liveTranche || !hasVaultCapacity) return;
     if (!Number.isFinite(clampedOrderUsd) || clampedOrderUsd <= 0) return;
@@ -412,10 +412,10 @@ export function SlipsTradeDrawer({
     let cancelled = false;
     const run = async () => {
       try {
-        const usdg6 = parseUnits(clampedOrderUsd.toFixed(6), 6);
+        const usdt06 = parseUnits(clampedOrderUsd.toFixed(6), 6);
         const q = await quoteOnChainBuy(
           liveTranche.trancheId,
-          usdg6,
+          usdt06,
           walletAddress ?? "0x0000000000000000000000000000000000000000"
         );
         if (!cancelled) setOnChainBuyQuote(q);
@@ -519,18 +519,18 @@ export function SlipsTradeDrawer({
         );
       }
 
-      const usdg6 = parseUnits(clampedOrderUsd.toFixed(6), 6);
+      const usdt06 = parseUnits(clampedOrderUsd.toFixed(6), 6);
       const minSlips = onChainBuyQuote
         ? (onChainBuyQuote.slipsOut * BigInt(98)) / BigInt(100)
         : BigInt(1);
-      setTxStep("Approving USDG (if needed) & buying slips from SlipsVault…");
+      setTxStep("Approving USDT0 (if needed) & buying slips from SlipsVault…");
       const res = await approveAndBuySlips(
         liveTranche.trancheId,
-        usdg6,
+        usdt06,
         minSlips > BigInt(0) ? minSlips : BigInt(1)
       );
       setTxSuccess({
-        label: `Purchased ${liveTranche.symbol} with $${clampedOrderUsd.toFixed(2)} USDG`,
+        label: `Purchased ${liveTranche.symbol} with $${clampedOrderUsd.toFixed(2)} USDT0`,
         txHash: res.txHash,
         approvalTxHash: res.approvalTxHash,
       });
@@ -561,7 +561,7 @@ export function SlipsTradeDrawer({
         throw new Error("Enter a positive share amount to mint.");
       }
       const share18 = parseUnits(shareNum.toFixed(6), 18);
-      setTxStep("Approving isolated USDG collateral & minting slips…");
+      setTxStep("Approving isolated USDT0 collateral & minting slips…");
       const res = await approveAndMintSlips(liveTranche.trancheId, share18);
       setTxSuccess({
         label: `Minted ${(shareNum * 1000).toLocaleString("en-US")} ${liveTranche.symbol} slips`,
@@ -596,21 +596,21 @@ export function SlipsTradeDrawer({
       }
       const slips18 = parseUnits(slipNum.toFixed(6), 18);
       if (liveTranche.settled) {
-        setTxStep("Exercising settled slips for USDG payout…");
+        setTxStep("Exercising settled slips for USDT0 payout…");
         const res = await exerciseSlips(liveTranche.trancheId, slips18);
         setTxSuccess({
           label: `Exercised ${slipNum.toLocaleString("en-US")} ${liveTranche.symbol}`,
           txHash: res.txHash,
         });
       } else {
-        const minUsdg = onChainCashOutQuote
-          ? (onChainCashOutQuote.usdgOut * BigInt(98)) / BigInt(100)
+        const minUsdt0 = onChainCashOutQuote
+          ? (onChainCashOutQuote.usdt0Out * BigInt(98)) / BigInt(100)
           : BigInt(1);
         setTxStep("Cashing out slips directly against SlipsVault…");
         const res = await cashOutSlips(
           liveTranche.trancheId,
           slips18,
-          minUsdg > BigInt(0) ? minUsdg : BigInt(1)
+          minUsdt0 > BigInt(0) ? minUsdt0 : BigInt(1)
         );
         setTxSuccess({
           label: `Cashed out ${slipNum.toLocaleString("en-US")} ${liveTranche.symbol}`,
@@ -639,13 +639,13 @@ export function SlipsTradeDrawer({
       }
       const amt = Number(lpDepositInput);
       if (!Number.isFinite(amt) || amt <= 0) {
-        throw new Error("Enter a positive USDG deposit amount.");
+        throw new Error("Enter a positive USDT0 deposit amount.");
       }
-      const usdg6 = parseUnits(amt.toFixed(6), 6);
-      setTxStep("Approving USDG & depositing LP liquidity into SlipsVault…");
-      const res = await approveAndDepositVaultLiquidity(usdg6);
+      const usdt06 = parseUnits(amt.toFixed(6), 6);
+      setTxStep("Approving USDT0 & depositing LP liquidity into SlipsVault…");
+      const res = await approveAndDepositVaultLiquidity(usdt06);
       setTxSuccess({
-        label: `Deposited $${amt.toFixed(2)} USDG LP liquidity`,
+        label: `Deposited $${amt.toFixed(2)} USDT0 LP liquidity`,
         txHash: res.txHash,
         approvalTxHash: res.approvalTxHash,
       });
@@ -796,10 +796,10 @@ export function SlipsTradeDrawer({
               </div>
               <div className="border-l border-[#D6D9E0] pl-2.5">
                 <div className="text-[9.5px] uppercase text-[#525866]">
-                  USDG Bal
+                  USDT0 Bal
                 </div>
                 <div className="font-semibold text-[#111318]">
-                  ${userState.usdgBalanceFormatted.toFixed(2)}
+                  ${userState.usdt0BalanceFormatted.toFixed(2)}
                 </div>
               </div>
               <div className="border-l border-[#D6D9E0] pl-2.5">
@@ -866,7 +866,7 @@ export function SlipsTradeDrawer({
                     Max Payout / Share
                   </div>
                   <div className="font-semibold text-[#111318] mt-0.5">
-                    ${liveTranche.maxPayoutPerShareUsd.toFixed(2)} USDG
+                    ${liveTranche.maxPayoutPerShareUsd.toFixed(2)} USDT0
                   </div>
                 </div>
                 <div className="p-2.5">
@@ -874,7 +874,7 @@ export function SlipsTradeDrawer({
                     Live Max Buy Cap
                   </div>
                   <div className="font-semibold text-[#7C69FF] mt-0.5">
-                    ${effectiveMaxBuyableUsd.toFixed(2)} USDG
+                    ${effectiveMaxBuyableUsd.toFixed(2)} USDT0
                   </div>
                 </div>
               </div>
@@ -897,13 +897,13 @@ export function SlipsTradeDrawer({
                   ? liveSpot > liveTranche.strikeUsd
                   : liveSpot < liveTranche.strikeUsd);
               const netCashOut =
-                pos?.liveNetCashOutUsdg ??
+                pos?.liveNetCashOutUsdt0 ??
                 (liveTranche.settled
                   ? heldSlips * (liveTranche.payoutPerShareUsd / 1_000)
                   : heldSlips *
                     liveTranche.markPricePerSlipUsd *
                     (1 - cashOutSpreadPct / 100));
-              const pnlUsd = pos?.unrealizedPnlUsdg ?? null;
+              const pnlUsd = pos?.unrealizedPnlUsdt0 ?? null;
               const pnlPct = pos?.unrealizedPnlPct ?? null;
               const isPositive = pnlUsd !== null && pnlUsd >= 0;
 
@@ -1059,8 +1059,8 @@ export function SlipsTradeDrawer({
                         {params.strike}
                       </strong>{" "}
                       yet. Deploy it permissionlessly as a Self-Backed Mint
-                      (Mode B) strike on Ink Mainnet (57073) to earn 25% of USDG
-                      fees.
+                      (Mode B) strike on Ink Mainnet (57073) to earn 25% of
+                      USDT0 fees.
                     </p>
                     <button
                       type="button"
@@ -1077,14 +1077,14 @@ export function SlipsTradeDrawer({
                         Mode A · Direct Vault Buy
                       </span>
                       <span className="px-2.5 py-1 border border-[#111318] bg-[#111318] text-[#B8F83B] font-mono text-[10.5px] font-semibold uppercase">
-                        USDG Direct
+                        USDT0 Direct
                       </span>
                     </div>
 
                     <div className="border border-[#111318] bg-[#F2F3F5] px-3 py-2 font-mono text-[10.5px] text-[#111318] flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 font-semibold">
                         <span className="w-2 h-2 bg-[#0E9F6E] shrink-0" />
-                        Direct USDG settlement on Ink · zero swap slippage
+                        Direct USDT0 settlement on Ink · zero swap slippage
                       </span>
                     </div>
 
@@ -1099,7 +1099,7 @@ export function SlipsTradeDrawer({
                           This custom strike is isolated from the shared
                           canonical LP vault (<code>vaultEnabled = false</code>).
                           Switch to the <strong>2. Mint (Mode B)</strong> tab to
-                          mint self-backed slips with isolated USDG collateral.
+                          mint self-backed slips with isolated USDT0 collateral.
                         </p>
                         <button
                           type="button"
@@ -1109,7 +1109,7 @@ export function SlipsTradeDrawer({
                           Switch to Mint (Mode B) →
                         </button>
                       </div>
-                    ) : vaultBackingUsdg === 0 || effectiveMaxBuyableUsd === 0 ? (
+                    ) : vaultBackingUsdt0 === 0 || effectiveMaxBuyableUsd === 0 ? (
                       <div className="border-2 border-[#111318] bg-[#FFFBEB] p-3.5 space-y-2.5 font-mono text-[11.5px]">
                         <div className="flex items-center gap-1.5 font-semibold text-[#111318] uppercase">
                           <ShieldAlert
@@ -1117,15 +1117,15 @@ export function SlipsTradeDrawer({
                             strokeWidth={2}
                           />
                           <span>
-                            {vaultBackingUsdg === 0
+                            {vaultBackingUsdt0 === 0
                               ? "Canonical Vault LP at $0.00"
                               : `Tranche Capacity Reached (${maxTrancheUtilPct}% Cap)`}
                           </span>
                         </div>
                         <p className="text-[#525866] leading-relaxed">
-                          {vaultBackingUsdg === 0
-                            ? "Canonical vault LP is currently at $0.00 — deposit USDG LP in the Exit / LP tab or /stake to activate instant vault buys, or switch to Mint (Mode B) to mint self-backed slips."
-                            : `Live maxBuyableUsdg for ${liveTranche.symbol} is currently $0.00 under the ${maxTrancheUtilPct}% per-tranche LP cap. Deposit more USDG LP in Exit / LP or /stake, or switch to Mint (Mode B) to mint self-backed slips.`}
+                          {vaultBackingUsdt0 === 0
+                            ? "Canonical vault LP is currently at $0.00 — deposit USDT0 LP in the Exit / LP tab or /stake to activate instant vault buys, or switch to Mint (Mode B) to mint self-backed slips."
+                            : `Live buy capacity for ${liveTranche.symbol} is currently $0.00 under the ${maxTrancheUtilPct}% per-tranche LP cap. Deposit more USDT0 LP in Exit / LP or /stake, or switch to Mint (Mode B) to mint self-backed slips.`}
                         </p>
                         <div className="flex flex-wrap gap-2">
                           <button
@@ -1161,7 +1161,7 @@ export function SlipsTradeDrawer({
                         </span>
                         <span className="text-[#111318] font-semibold">
                           Live Cap: ${effectiveMaxBuyableUsd.toFixed(2)} (
-                          {maxTrancheUtilPct}% LP / ${maxSingleBuyUsdg} max)
+                          {maxTrancheUtilPct}% LP / ${maxSingleBuyUsdt0} max)
                         </span>
                       </div>
 
@@ -1278,7 +1278,7 @@ export function SlipsTradeDrawer({
                             <span className="font-semibold text-[#111318]">
                               $
                               {Number(
-                                formatUnits(onChainBuyQuote.feeUsdg, 6)
+                                formatUnits(onChainBuyQuote.feeUsdt0, 6)
                               ).toFixed(4)}
                             </span>
                           </div>
@@ -1291,7 +1291,7 @@ export function SlipsTradeDrawer({
                               {Number(
                                 formatUnits(onChainBuyQuote.reserveNeeded, 6)
                               ).toFixed(2)}{" "}
-                              USDG
+                              USDT0
                             </span>
                           </div>
                         </div>
@@ -1307,11 +1307,11 @@ export function SlipsTradeDrawer({
                       {txPending
                         ? "Broadcasting on Ink (57073)…"
                         : !hasVaultCapacity
-                          ? vaultBackingUsdg === 0
+                          ? vaultBackingUsdt0 === 0
                             ? "Vault LP Unseeded ($0.00)"
                             : "Live Capacity Reached ($0.00)"
                           : walletAddress
-                            ? `Buy ${liveTranche.symbol} with $${clampedOrderUsd.toFixed(2)} USDG`
+                            ? `Buy ${liveTranche.symbol} with $${clampedOrderUsd.toFixed(2)} USDT0`
                             : "Connect Ink Wallet to Buy"}
                     </button>
 
@@ -1363,7 +1363,7 @@ export function SlipsTradeDrawer({
                   <strong className="text-[#111318]">
                     single-sided slip asks
                   </strong>{" "}
-                  on Uniswap V3 (no USDG LP at risk) for secondary DEX
+                  on Uniswap V3 (no USDT0 LP at risk) for secondary DEX
                   discovery while{" "}
                   <code className="font-mono text-[10.5px] text-[#111318]">
                     SlipsVault
@@ -1386,10 +1386,10 @@ export function SlipsTradeDrawer({
                 <>
                   <div>
                     <div className="font-mono text-[11px] font-semibold uppercase text-[#111318]">
-                      Mode B · Self-Backed Mint (100% Isolated USDG Collateral)
+                      Mode B · Self-Backed Mint (100% Isolated USDT0 Collateral)
                     </div>
                     <p className="text-[12px] text-[#525866] mt-1">
-                      Lock exact USDG max-payout collateral isolated from LP
+                      Lock exact USDT0 max-payout collateral isolated from LP
                       reserves to mint 1,000 fungible{" "}
                       <strong className="text-[#111318]">
                         {liveTranche.symbol}
@@ -1427,7 +1427,7 @@ export function SlipsTradeDrawer({
                         Isolated Collateral Required
                       </span>
                       <span className="font-semibold text-[#111318]">
-                        ${estWriterCollateral.toFixed(2)} USDG
+                        ${estWriterCollateral.toFixed(2)} USDT0
                       </span>
                     </div>
                   </div>
@@ -1458,7 +1458,7 @@ export function SlipsTradeDrawer({
                     <span className="font-mono text-[11px] font-semibold uppercase text-[#111318]">
                       {liveTranche.settled
                         ? "Exercise Settled Slips"
-                        : "Early Cash-Out to USDG"}
+                        : "Early Cash-Out to USDT0"}
                     </span>
                     <span className="font-mono text-[11px] text-[#7C69FF] font-semibold">
                       Bal:{" "}
@@ -1525,13 +1525,13 @@ export function SlipsTradeDrawer({
                     Number(cashOutInput) > 0 && (
                     <div className="border border-[#111318] bg-[#F2F3F5] p-2.5 space-y-1 font-mono text-[11px]">
                       <div className="flex justify-between">
-                        <span className="text-[#525866]">Net USDG Out</span>
+                        <span className="text-[#525866]">Net USDT0 Out</span>
                         <span className="font-semibold text-[#0E9F6E]">
                           $
                           {Number(
-                            formatUnits(onChainCashOutQuote.usdgOut, 6)
+                            formatUnits(onChainCashOutQuote.usdt0Out, 6)
                           ).toFixed(4)}{" "}
-                          USDG
+                          USDT0
                         </span>
                       </div>
                       <div className="flex justify-between">
@@ -1542,8 +1542,8 @@ export function SlipsTradeDrawer({
                           $
                           {Number(
                             formatUnits(
-                              onChainCashOutQuote.spreadUsdg +
-                                onChainCashOutQuote.feeUsdg,
+                              onChainCashOutQuote.spreadUsdt0 +
+                                onChainCashOutQuote.feeUsdt0,
                               6
                             )
                           ).toFixed(4)}
@@ -1564,7 +1564,7 @@ export function SlipsTradeDrawer({
                       ? `Exercise ${liveTranche.symbol}`
                       : isCooldownActive
                         ? `Cooldown Active (${formatCooldownRemaining(cooldownRemainingSec)})`
-                        : `Cash Out ${liveTranche.symbol} for USDG`}
+                        : `Cash Out ${liveTranche.symbol} for USDT0`}
                   </button>
                 </div>
               )}
@@ -1573,15 +1573,15 @@ export function SlipsTradeDrawer({
               <div className="border border-[#111318] bg-[#FFFFFF] p-4 space-y-3">
                 <div>
                   <div className="font-mono text-[11px] font-semibold uppercase text-[#111318]">
-                    Supply Canonical Vault USDG Liquidity (LP)
+                    Supply Canonical Vault USDT0 Liquidity (LP)
                   </div>
                   <p className="text-[12px] text-[#525866] mt-1">
-                    Deposit USDG into{" "}
+                    Deposit USDT0 into{" "}
                     <code className="font-mono text-[11px] text-[#111318]">
                       SlipsVault
                     </code>{" "}
                     to back canonical Mode A buys ({maxTrancheUtilPct}%
-                    per-tranche cap · ${maxSingleBuyUsdg} max single order ·{" "}
+                    per-tranche cap · ${maxSingleBuyUsdt0} max single order ·{" "}
                     {cashOutSpreadPct.toFixed(0)}% early exit spread).
                   </p>
                 </div>
@@ -1600,7 +1600,7 @@ export function SlipsTradeDrawer({
                     onClick={() => void handleDepositLp()}
                     className="px-4 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-50 border border-[#111318] font-mono text-[11.5px] font-semibold uppercase text-[#111318] cursor-pointer"
                   >
-                    Deposit USDG
+                    Deposit USDT0
                   </button>
                 </div>
               </div>
@@ -1613,7 +1613,7 @@ export function SlipsTradeDrawer({
               <div className="border border-[#111318] bg-[#FFFFFF] p-4 space-y-3">
                 <div>
                   <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-[#9482FF] text-[#FFFFFF] font-mono text-[10px] font-semibold uppercase mb-1.5">
-                    Self-Backed Mint (Mode B · Earn 25% USDG Fees)
+                    Self-Backed Mint (Mode B · Earn 25% USDT0 Fees)
                   </div>
                   <p className="text-[12px] text-[#525866] leading-relaxed">
                     Deploy{" "}
@@ -1629,7 +1629,7 @@ export function SlipsTradeDrawer({
                       self-backed (isolated collateral)
                     </strong>{" "}
                     and never draw from the shared canonical LP vault. The
-                    deploying wallet earns 25% of all USDG protocol fees on this
+                    deploying wallet earns 25% of all USDT0 protocol fees on this
                     strike.
                   </p>
                 </div>
@@ -1688,15 +1688,15 @@ export function SlipsTradeDrawer({
                   HOW CUSTOM STRIKES TRADE AFTER DEPLOYMENT
                 </div>
                 <p className="text-[11.5px] text-[#525866] leading-relaxed">
-                  Custom strikes do not auto-create a Uniswap USDG pool. After
+                  Custom strikes do not auto-create a Uniswap USDT0 pool. After
                   deploying, mint slips on the{" "}
                   <strong className="text-[#111318]">2. Mint (Mode B)</strong> tab
-                  using isolated USDG collateral — then transfer them, sell
+                  using isolated USDT0 collateral — then transfer them, sell
                   peer-to-peer, or list{" "}
                   <strong className="text-[#111318]">
                     single-sided slip asks
                   </strong>{" "}
-                  on Uniswap V3 for secondary DEX liquidity without risking USDG
+                  on Uniswap V3 for secondary DEX liquidity without risking USDT0
                   LP.
                 </p>
               </div>

@@ -106,8 +106,8 @@ export function SlipsSlipAnatomy({
     ? `$${activeSlip.pricePerSlip.toFixed(4)}`
     : "N/A";
   const backingText = activeSlip?.maxPayoutPerShareUsd
-    ? `$${activeSlip.maxPayoutPerShareUsd.toFixed(0)} USDG max payout / share`
-    : "100% USDG-reserved collateral";
+    ? `$${activeSlip.maxPayoutPerShareUsd.toFixed(0)} USDT0 max payout / share`
+    : "100% USDT0-reserved collateral";
 
   const layers = [
     {
@@ -163,7 +163,7 @@ export function SlipsSlipAnatomy({
       num: "03",
       tag: "1:1,000 FRACTIONAL MATH",
       title: "Sub-Cent Retail Sizing & Solvency",
-      desc: "One option share equals 1,000 slips, cutting minimum ticket size by 1,000x while keeping 100% of maximum USDG payout reserved inside SlipsVault on Ink Mainnet (57073).",
+      desc: "One option share equals 1,000 slips, cutting minimum ticket size by 1,000x while keeping 100% of maximum USDT0 payout reserved inside SlipsVault on Ink Mainnet (57073).",
       readout: (
         <div className="mt-3 border border-[#111318] bg-[#F2F3F5] px-3 py-2 font-mono text-[11px] flex flex-wrap items-center justify-between gap-2">
           <span className="text-[#525866]">SOLVENCY BACKING:</span>
@@ -175,7 +175,7 @@ export function SlipsSlipAnatomy({
       num: "04",
       tag: "INK 57073 SETTLEMENT PINS",
       title: "Live SlipsVault & SlipsStaking Router",
-      desc: "Buy directly in USDG (zero swap slippage), exit early via cashOutSlips, or exercise after settlement. Protocol fees stream 25% to tranche creators and 75% in real USDG to SlipsStaking.",
+      desc: "Buy directly in USDT0 (zero swap slippage), exit early via cashOutSlips, or exercise after settlement. Protocol fees stream 25% to tranche creators and 75% in real USDT0 to SlipsStaking.",
       readout: (
         <div className="mt-3 border border-[#111318] bg-[#111318] text-[#B8F83B] px-3 py-2 font-mono text-[11px] flex items-center justify-between gap-2">
           <span>SlipsVault ({truncateAddress(SLIPS_CONTRACTS.slipsVault)})</span>

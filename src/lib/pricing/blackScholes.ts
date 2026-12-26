@@ -223,8 +223,8 @@ export function priceOptionSlip(input: PriceOptionInput): OptionQuote {
         }
       : {
           amount: strike * shares,
-          unit: "USDC",
-          assetLabel: "USDC / USDG",
+          unit: "USDT0",
+          assetLabel: "USDT0",
           usdValue: strike * shares,
         };
 

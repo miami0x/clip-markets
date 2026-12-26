@@ -33,7 +33,7 @@ const MCP_TOOLS = [
   {
     name: "price_option_slip",
     description:
-      "Compute Black-Scholes fair price per ERC-20 option slip (1 share = 1,000 slips), Greeks, breakeven, collateral, and 41-point payoff curve using live Ink (57073) V3 xStock/USDG spot prices.",
+      "Compute Black-Scholes fair price per ERC-20 option slip (1 share = 1,000 slips), Greeks, breakeven, USDT0 collateral, and 41-point payoff curve using live Ink (57073) V3 xStock spot prices.",
     inputSchema: {
       type: "object",
       required: ["symbol", "side", "strike", "expiryDays", "ivPct", "shares"],
@@ -46,7 +46,7 @@ const MCP_TOOLS = [
         spotUsd: {
           type: "number",
           description:
-            "Optional override spot price in USD; defaults to live Ink V3 USDG pool spot.",
+            "Optional override spot price in USD; defaults to live Ink V3 oracle pool spot.",
         },
         side: {
           type: "string",
@@ -90,7 +90,7 @@ const MCP_TOOLS = [
         spotUsd: {
           type: "number",
           description:
-            "Optional override spot price in USD; defaults to live Ink V3 USDG pool spot.",
+            "Optional override spot price in USD; defaults to live Ink V3 oracle pool spot.",
         },
         side: {
           type: "string",
@@ -128,7 +128,7 @@ export async function GET() {
         slipsFactory: SLIPS_CONTRACTS.slipsFactory,
         slipsVault: SLIPS_CONTRACTS.slipsVault,
         slipsStaking: SLIPS_CONTRACTS.slipsStaking,
-        usdg: SLIPS_CONTRACTS.usdg,
+        usdt0: SLIPS_CONTRACTS.usdt0,
         weth: SLIPS_CONTRACTS.weth,
         swapRouter02: SLIPS_CONTRACTS.swapRouter02,
       },
@@ -136,14 +136,14 @@ export async function GET() {
         ? {
             maxTrancheUtilizationBps:
               liveMarkets.vaultSnapshot.maxTrancheUtilizationBps,
-            maxSingleBuyUsdg: liveMarkets.vaultSnapshot.maxSingleBuyUsdg,
+            maxSingleBuyUsdt0: liveMarkets.vaultSnapshot.maxSingleBuyUsdt0,
             cashOutSpreadBps: liveMarkets.vaultSnapshot.cashOutSpreadBps,
             cashOutCooldownSec: liveMarkets.vaultSnapshot.cashOutCooldownSec,
             maxQuoteAgeSec: liveMarkets.vaultSnapshot.maxQuoteAge,
           }
         : {
             maxTrancheUtilizationBps: 3500,
-            maxSingleBuyUsdg: 50,
+            maxSingleBuyUsdt0: 50,
             cashOutSpreadBps: 400,
             cashOutCooldownSec: 900,
             maxQuoteAgeSec: 1800,
@@ -159,7 +159,7 @@ export async function GET() {
           expiryTimestamp: t.expiryTimestamp,
           markPricePerSlipUsd: t.markPricePerSlipUsd,
           vaultEnabled: t.vaultEnabled,
-          maxBuyableUsdg: t.maxBuyableUsdg,
+          maxBuyableUsdt0: t.maxBuyableUsdt0,
           settled: t.settled,
         })) ??
         SLIPS_CONTRACTS.seededTranches.map((t) => ({

@@ -21,7 +21,7 @@ import {
   claimCreatorFees,
   claimStakingYield,
   connectInkWallet,
-  DEFAULT_VAULT_MAX_SINGLE_BUY_USDG,
+  DEFAULT_VAULT_MAX_SINGLE_BUY_USDT0,
   DEFAULT_VAULT_MAX_TRANCHE_UTILIZATION_BPS,
   disconnectInkWallet,
   fetchUserProtocolState,
@@ -47,7 +47,7 @@ interface StakeAppProps {
   initialVaultSnapshot: VaultProtocolSnapshot | null;
 }
 
-function formatUsdg(val: number): string {
+function formatUsdt0(val: number): string {
   if (val >= 1_000) {
     return `$${val.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
   }
@@ -244,7 +244,7 @@ export function StakeApp({
   const perTrancheCapPct = Math.round(
     (snapshot?.maxTrancheUtilizationBps ?? 3500) / 100
   );
-  const maxSingleBuyUsd = snapshot?.maxSingleBuyUsdg ?? 50;
+  const maxSingleBuyUsd = snapshot?.maxSingleBuyUsdt0 ?? 50;
   const cashOutSpreadPct = (snapshot?.cashOutSpreadBps ?? 400) / 100;
   const activeCanonicalCount = snapshot?.activeTrancheCount ?? 5;
 
@@ -301,15 +301,15 @@ export function StakeApp({
 
   const handleClaimYield = () => {
     void runTx(
-      "Claimed real USDG staking yield",
-      "Claiming accrued USDG from SlipsStaking…",
+      "Claimed real USDT0 staking yield",
+      "Claiming accrued USDT0 from SlipsStaking…",
       () => claimStakingYield()
     );
   };
 
   const handleClaimCreatorFees = () => {
     void runTx(
-      "Claimed tranche creator USDG fees",
+      "Claimed tranche creator USDT0 fees",
       "Claiming 25% tranche creator fees from SlipsVault…",
       () => claimCreatorFees()
     );
@@ -318,24 +318,24 @@ export function StakeApp({
   const handleDepositLp = () => {
     const num = Number(lpInput);
     if (!Number.isFinite(num) || num <= 0) {
-      setTxError("Enter a positive USDG deposit amount.");
+      setTxError("Enter a positive USDT0 deposit amount.");
       return;
     }
-    const usdg6 = parseUnits(num.toFixed(6), 6);
+    const usdt06 = parseUnits(num.toFixed(6), 6);
     void runTx(
-      `Deposited $${num.toFixed(2)} USDG LP liquidity into SlipsVault`,
-      "Approving USDG & minting LP vault shares…",
-      () => approveAndDepositVaultLiquidity(usdg6)
+      `Deposited $${num.toFixed(2)} USDT0 LP liquidity into SlipsVault`,
+      "Approving USDT0 & minting LP vault shares…",
+      () => approveAndDepositVaultLiquidity(usdt06)
     );
   };
 
-  // Exact BigInt LP withdrawal calculations (6-decimal LP shares & USDG)
+  // Exact BigInt LP withdrawal calculations (6-decimal LP shares & USDT0)
   const userLpSharesRaw = userState?.lpSharesRaw ?? BigInt(0);
   const totalLpSharesRaw = userState?.totalLpSharesRaw ?? BigInt(0);
-  const vaultBackingRaw = userState?.vaultBackingUsdgRaw ?? BigInt(0);
+  const vaultBackingRaw = userState?.vaultBackingUsdt0Raw ?? BigInt(0);
   const availableFreeLpRaw = userState?.availableLiquidityRaw ?? BigInt(0);
 
-  const userLpPositionUsdgRaw =
+  const userLpPositionUsdt0Raw =
     totalLpSharesRaw > BigInt(0)
       ? (userLpSharesRaw * vaultBackingRaw) / totalLpSharesRaw
       : BigInt(0);
@@ -344,7 +344,7 @@ export function StakeApp({
     if (userLpSharesRaw === BigInt(0) || totalLpSharesRaw === BigInt(0)) {
       return BigInt(0);
     }
-    if (userLpPositionUsdgRaw <= availableFreeLpRaw) {
+    if (userLpPositionUsdt0Raw <= availableFreeLpRaw) {
       return userLpSharesRaw;
     }
     if (vaultBackingRaw === BigInt(0)) return BigInt(0);
@@ -352,14 +352,14 @@ export function StakeApp({
     return byAvail < userLpSharesRaw ? byAvail : userLpSharesRaw;
   })();
 
-  const maxWithdrawableUsdgRaw =
+  const maxWithdrawableUsdt0Raw =
     totalLpSharesRaw > BigInt(0)
       ? (maxWithdrawableSharesRaw * vaultBackingRaw) / totalLpSharesRaw
       : BigInt(0);
 
-  const userReservedLockedUsdgRaw =
-    userLpPositionUsdgRaw > maxWithdrawableUsdgRaw
-      ? userLpPositionUsdgRaw - maxWithdrawableUsdgRaw
+  const userReservedLockedUsdt0Raw =
+    userLpPositionUsdt0Raw > maxWithdrawableUsdt0Raw
+      ? userLpPositionUsdt0Raw - maxWithdrawableUsdt0Raw
       : BigInt(0);
 
   const parsedWithdrawSharesRaw = (() => {
@@ -374,7 +374,7 @@ export function StakeApp({
     }
   })();
 
-  const estWithdrawUsdgRaw =
+  const estWithdrawUsdt0Raw =
     totalLpSharesRaw > BigInt(0) && parsedWithdrawSharesRaw > BigInt(0)
       ? (parsedWithdrawSharesRaw * vaultBackingRaw) / totalLpSharesRaw
       : BigInt(0);
@@ -404,18 +404,18 @@ export function StakeApp({
     if (parsedWithdrawSharesRaw > maxWithdrawableSharesRaw) {
       setTxError(
         `Amount exceeds currently free LP ($${Number(
-          formatUnits(maxWithdrawableUsdgRaw, 6)
+          formatUnits(maxWithdrawableUsdt0Raw, 6)
         ).toFixed(2)} withdrawable now). Click MAX to withdraw the safe maximum.`
       );
       return;
     }
-    const estUsd = Number(formatUnits(estWithdrawUsdgRaw, 6));
+    const estUsd = Number(formatUnits(estWithdrawUsdt0Raw, 6));
     const sharesToBurn = parsedWithdrawSharesRaw;
     void runTx(
-      `Withdrew ≈ $${estUsd.toFixed(2)} USDG (${Number(
+      `Withdrew ≈ $${estUsd.toFixed(2)} USDT0 (${Number(
         formatUnits(sharesToBurn, 6)
       ).toFixed(4)} LP shares)`,
-      "Burning LP shares & withdrawing USDG from SlipsVault…",
+      "Burning LP shares & withdrawing USDT0 from SlipsVault…",
       () => withdrawVaultLiquidity(sharesToBurn)
     ).then((ok) => {
       if (ok) setWithdrawSharesInput("");
@@ -430,8 +430,8 @@ export function StakeApp({
   );
   const vaultPaused = userState?.vaultPaused ?? false;
   const liveMaxSingleBuyUsd =
-    userState && userState.vaultMaxSingleBuyUsdgRaw > BigInt(0)
-      ? Number(formatUnits(userState.vaultMaxSingleBuyUsdgRaw, 6))
+    userState && userState.vaultMaxSingleBuyUsdt0Raw > BigInt(0)
+      ? Number(formatUnits(userState.vaultMaxSingleBuyUsdt0Raw, 6))
       : maxSingleBuyUsd;
   const liveMaxUtilBps =
     userState && userState.vaultMaxTrancheUtilizationBps > 0
@@ -441,8 +441,8 @@ export function StakeApp({
   const needsOwnerRestore =
     vaultPaused ||
     (userState !== null &&
-      (userState.vaultMaxSingleBuyUsdgRaw !==
-        DEFAULT_VAULT_MAX_SINGLE_BUY_USDG ||
+      (userState.vaultMaxSingleBuyUsdt0Raw !==
+        DEFAULT_VAULT_MAX_SINGLE_BUY_USDT0 ||
         userState.vaultMaxTrancheUtilizationBps !==
           DEFAULT_VAULT_MAX_TRANCHE_UTILIZATION_BPS));
 
@@ -549,7 +549,7 @@ export function StakeApp({
           <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-6 flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#B8F83B] font-semibold">
-                INK MAINNET (57073) · 75% REAL USDG PROTOCOL FEES · ZERO LOCKUP
+                INK MAINNET (57073) · 75% REAL USDT0 PROTOCOL FEES · ZERO LOCKUP
               </div>
               <h1 className="font-pixel text-[24px] sm:text-[34px] leading-tight uppercase mt-1">
                 STAKING YIELD &amp; FEE DISCOUNTS
@@ -557,7 +557,7 @@ export function StakeApp({
               <p className="font-mono text-[12px] text-[#FFFFFF]/90 mt-1.5 max-w-[660px]">
                 Every option buy, writer mint, cash-out, and exercise on
                 SlipsVault routes 75% of protocol fees directly into SlipsStaking
-                in real 6-decimal USDG and 25% to tranche creators.
+                in real 6-decimal USDT0 and 25% to tranche creators.
               </p>
             </div>
 
@@ -581,11 +581,11 @@ export function StakeApp({
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
               <div className="border-2 border-[#111318] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#111318]">
                 <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#525866]">
-                  Cumulative USDG Fees
+                  Cumulative USDT0 Fees
                 </div>
                 <div className="font-mono text-[22px] font-semibold text-[#0E9F6E] mt-1">
                   <Odometer
-                    value={formatUsdg(snapshot?.totalFeesDistributedUsdg ?? 0)}
+                    value={formatUsdt0(snapshot?.totalFeesDistributedUsdt0 ?? 0)}
                   />
                 </div>
                 <div className="font-mono text-[10px] text-[#525866] mt-1">
@@ -595,11 +595,11 @@ export function StakeApp({
 
               <div className="border-2 border-[#111318] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#111318]">
                 <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#525866]">
-                  Accrued Pool (USDG)
+                  Accrued Pool (USDT0)
                 </div>
                 <div className="font-mono text-[22px] font-semibold text-[#7C69FF] mt-1">
                   <Odometer
-                    value={formatUsdg(snapshot?.undistributedRewardsUsdg ?? 0)}
+                    value={formatUsdt0(snapshot?.undistributedRewardsUsdt0 ?? 0)}
                   />
                 </div>
                 <div className="font-mono text-[10px] text-[#525866] mt-1">
@@ -611,15 +611,15 @@ export function StakeApp({
 
               <div className="border-2 border-[#111318] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#111318]">
                 <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#525866]">
-                  SlipsVault TVL (USDG)
+                  SlipsVault TVL (USDT0)
                 </div>
                 <div className="font-mono text-[22px] font-semibold text-[#111318] mt-1">
                   <Odometer
-                    value={formatUsdg(snapshot?.vaultBackingUsdg ?? 0)}
+                    value={formatUsdt0(snapshot?.vaultBackingUsdt0 ?? 0)}
                   />
                 </div>
                 <div className="font-mono text-[10px] text-[#525866] mt-1">
-                  Avail: {formatUsdg(snapshot?.availableLiquidityUsdg ?? 0)}
+                  Avail: {formatUsdt0(snapshot?.availableLiquidityUsdt0 ?? 0)}
                 </div>
               </div>
 
@@ -733,14 +733,14 @@ export function StakeApp({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#7C69FF] font-semibold">
-                        PERMISSIONLESS CREATOR REWARDS · 25% USDG CUT
+                        PERMISSIONLESS CREATOR REWARDS · 25% USDT0 CUT
                       </div>
                       <h3 className="font-pixel text-[17px] text-[#111318] uppercase mt-0.5">
                         Claimable Creator Fees
                       </h3>
                     </div>
                     <div className="font-mono text-[18px] font-semibold text-[#0E9F6E]">
-                      {formatUsdg(userState?.claimableCreatorFeesUsd ?? 0)}
+                      {formatUsdt0(userState?.claimableCreatorFeesUsd ?? 0)}
                     </div>
                   </div>
                   <p className="text-[13px] text-[#525866] leading-relaxed">
@@ -752,7 +752,7 @@ export function StakeApp({
                     <code className="font-mono text-[11.5px] text-[#111318]">
                       SlipsFactory.createTranche
                     </code>{" "}
-                    automatically earns 25% of every USDG protocol fee generated
+                    automatically earns 25% of every USDT0 protocol fee generated
                     by that tranche.
                   </p>
                   <div className="flex flex-wrap items-center gap-2.5 pt-1">
@@ -766,7 +766,7 @@ export function StakeApp({
                       onClick={handleClaimCreatorFees}
                       className="px-4 py-2 bg-[#111318] hover:bg-[#7C69FF] disabled:opacity-40 text-[#FFFFFF] font-mono text-[11px] font-semibold uppercase tracking-[0.08em] cursor-pointer transition-colors"
                     >
-                      Claim Creator USDG
+                      Claim Creator USDT0
                     </button>
                     <Link
                       href="/desk"
@@ -790,9 +790,9 @@ export function StakeApp({
                       addr: SLIPS_CONTRACTS.slipsStaking,
                     },
                     {
-                      key: "usdg",
-                      label: "USDG (6 dec)",
-                      addr: SLIPS_CONTRACTS.usdg,
+                      key: "usdt0",
+                      label: "USDT0 (6 dec)",
+                      addr: SLIPS_CONTRACTS.usdt0,
                     },
                     {
                       key: "vault",
@@ -848,7 +848,7 @@ export function StakeApp({
                         O(1) 1E36 ACCUMULATOR · ZERO LOCKUP
                       </div>
                       <h2 className="font-pixel text-[17px] uppercase mt-0.5">
-                        Stake &amp; Claim USDG
+                        Stake &amp; Claim USDT0
                       </h2>
                     </div>
                     <span className="font-mono text-[10px] px-2 py-0.5 bg-[#B8F83B] text-[#111318] font-semibold">
@@ -861,14 +861,16 @@ export function StakeApp({
                     {!tokenBound && (
                       <div className="border border-[#7C69FF] bg-[#F5F3FF] px-3 py-2.5 space-y-1 font-mono text-[10.5px]">
                         <div className="font-semibold text-[#7C69FF] uppercase tracking-[0.05em]">
-                          TOKEN CONTRACT PENDING · 75% REAL USDG FEES ACCRUING
+                          TOKEN CONTRACT PENDING · 75% REAL USDT0 FEES ACCRUING
                           ON-CHAIN
                         </div>
                         <div className="text-[#525866]">
                           Accrued Pool:{" "}
                           <strong className="text-[#111318]">
-                            {formatUsdg(snapshot?.undistributedRewardsUsdg ?? 0)}{" "}
-                            USDG
+                            {formatUsdt0(
+                              snapshot?.undistributedRewardsUsdt0 ?? 0
+                            )}{" "}
+                            USDT0
                           </strong>{" "}
                           parked in{" "}
                           <code className="text-[#111318] font-semibold">
@@ -898,13 +900,13 @@ export function StakeApp({
                       </div>
                       <div className="p-3">
                         <div className="text-[9.5px] uppercase text-[#525866]">
-                          {tokenBound ? "Claimable USDG" : "Accrued USDG Pool"}
+                          {tokenBound ? "Claimable USDT0" : "Accrued USDT0 Pool"}
                         </div>
                         <div className="text-[16px] font-semibold text-[#0E9F6E] mt-0.5">
                           {tokenBound
-                            ? formatUsdg(userState?.earnedUsdgFormatted ?? 0)
-                            : formatUsdg(
-                                snapshot?.undistributedRewardsUsdg ?? 0
+                            ? formatUsdt0(userState?.earnedUsdt0Formatted ?? 0)
+                            : formatUsdt0(
+                                snapshot?.undistributedRewardsUsdt0 ?? 0
                               )}
                         </div>
                       </div>
@@ -1018,14 +1020,14 @@ export function StakeApp({
                       disabled={
                         !tokenBound ||
                         txPending ||
-                        (userState?.earnedUsdgRaw ?? BigInt(0)) === BigInt(0)
+                        (userState?.earnedUsdt0Raw ?? BigInt(0)) === BigInt(0)
                       }
                       onClick={handleClaimYield}
                       className="w-full py-2.5 bg-[#111318] hover:bg-[#7C69FF] disabled:opacity-45 disabled:cursor-not-allowed text-[#FFFFFF] font-mono text-[11.5px] font-semibold uppercase tracking-[0.08em] cursor-pointer transition-colors"
                     >
                       {!tokenBound
-                        ? "Claim USDG"
-                        : `Claim ${formatUsdg(userState?.earnedUsdgFormatted ?? 0)} USDG Yield`}
+                        ? "Claim USDT0"
+                        : `Claim ${formatUsdt0(userState?.earnedUsdt0Formatted ?? 0)} USDT0 Yield`}
                     </button>
                   </div>
                 </div>
@@ -1047,7 +1049,7 @@ export function StakeApp({
                   </div>
 
                   <p className="text-[12.5px] text-[#525866] leading-relaxed">
-                    Deposit USDG into{" "}
+                    Deposit USDT0 into{" "}
                     <code className="font-mono text-[11px] text-[#111318]">
                       SlipsVault
                     </code>{" "}
@@ -1063,7 +1065,7 @@ export function StakeApp({
                         Total Vault Backing
                       </div>
                       <div className="font-semibold text-[#111318] text-[13px] mt-0.5">
-                        {formatUsdg(snapshot?.vaultBackingUsdg ?? 0)}
+                        {formatUsdt0(snapshot?.vaultBackingUsdt0 ?? 0)}
                       </div>
                     </div>
                     <div className="p-2.5">
@@ -1071,7 +1073,7 @@ export function StakeApp({
                         Available Free LP
                       </div>
                       <div className="font-semibold text-[#0E9F6E] text-[13px] mt-0.5">
-                        {formatUsdg(snapshot?.availableLiquidityUsdg ?? 0)}
+                        {formatUsdt0(snapshot?.availableLiquidityUsdt0 ?? 0)}
                       </div>
                     </div>
                     <div className="p-2.5">
@@ -1079,7 +1081,7 @@ export function StakeApp({
                         Reserved for Open Slips
                       </div>
                       <div className="font-semibold text-[#111318] text-[13px] mt-0.5">
-                        {formatUsdg(snapshot?.totalVaultReservedUsdg ?? 0)}
+                        {formatUsdt0(snapshot?.totalVaultReservedUsdt0 ?? 0)}
                       </div>
                     </div>
                     <div className="p-2.5">
@@ -1095,7 +1097,7 @@ export function StakeApp({
                         Max Single Buy
                       </div>
                       <div className="font-semibold text-[#111318] text-[13px] mt-0.5">
-                        ${maxSingleBuyUsd.toFixed(0)} USDG
+                        ${maxSingleBuyUsd.toFixed(0)} USDT0
                       </div>
                     </div>
                     <div className="p-2.5">
@@ -1122,7 +1124,7 @@ export function StakeApp({
                           : "bg-[#F2F3F5] text-[#525866] hover:text-[#111318]"
                       }`}
                     >
-                      Deposit USDG
+                      Deposit USDT0
                     </button>
                     <button
                       type="button"
@@ -1142,7 +1144,7 @@ export function StakeApp({
 
                   {lpTab === "deposit" ? (
                     <>
-                      {/* Quick-Snap USDG Deposit Presets */}
+                      {/* Quick-Snap USDT0 Deposit Presets */}
                       <div className="grid grid-cols-4 gap-1.5 font-mono text-[10.5px] font-semibold">
                         {["50", "100", "500", "1000"].map((preset) => (
                           <button
@@ -1175,14 +1177,14 @@ export function StakeApp({
                           onClick={handleDepositLp}
                           className="px-4 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-50 border border-[#111318] font-mono text-[11.5px] font-semibold uppercase text-[#111318] cursor-pointer"
                         >
-                          Deposit USDG
+                          Deposit USDT0
                         </button>
                       </div>
                       {walletAddress && userState && (
                         <div className="font-mono text-[10.5px] text-[#525866] flex justify-between">
                           <span>
-                            Wallet USDG: $
-                            {userState.usdgBalanceFormatted.toFixed(2)}
+                            Wallet USDT0: $
+                            {userState.usdt0BalanceFormatted.toFixed(2)}
                           </span>
                           <span>
                             LP Shares:{" "}
@@ -1216,10 +1218,10 @@ export function StakeApp({
                             Total Position Value
                           </span>
                           <span className="font-semibold text-[#111318]">
-                            {formatUsdg(
-                              Number(formatUnits(userLpPositionUsdgRaw, 6))
+                            {formatUsdt0(
+                              Number(formatUnits(userLpPositionUsdt0Raw, 6))
                             )}{" "}
-                            USDG
+                            USDT0
                           </span>
                         </div>
                         <div className="flex justify-between gap-2 border-t border-[#D6D9E0] pt-1.5">
@@ -1227,19 +1229,19 @@ export function StakeApp({
                             Max Immediately Withdrawable
                           </span>
                           <span className="font-semibold text-[#0E9F6E]">
-                            {formatUsdg(
-                              Number(formatUnits(maxWithdrawableUsdgRaw, 6))
+                            {formatUsdt0(
+                              Number(formatUnits(maxWithdrawableUsdt0Raw, 6))
                             )}{" "}
-                            USDG
+                            USDT0
                           </span>
                         </div>
                       </div>
 
-                      {userReservedLockedUsdgRaw > BigInt(0) && (
+                      {userReservedLockedUsdt0Raw > BigInt(0) && (
                         <div className="border border-[#7C69FF] bg-[#F5F3FF] px-3 py-2 font-mono text-[10.5px] text-[#525866] leading-relaxed">
                           <strong className="text-[#7C69FF]">
-                            {formatUsdg(
-                              Number(formatUnits(userReservedLockedUsdgRaw, 6))
+                            {formatUsdt0(
+                              Number(formatUnits(userReservedLockedUsdt0Raw, 6))
                             )}{" "}
                             currently reserved
                           </strong>{" "}
@@ -1276,9 +1278,9 @@ export function StakeApp({
                           <span className="font-semibold text-[#0E9F6E]">
                             ≈ $
                             {Number(
-                              formatUnits(estWithdrawUsdgRaw, 6)
+                              formatUnits(estWithdrawUsdt0Raw, 6)
                             ).toFixed(2)}{" "}
-                            USDG
+                            USDT0
                           </span>
                         </div>
                         <input
@@ -1325,10 +1327,10 @@ export function StakeApp({
                         {txPending
                           ? "Withdrawing from SlipsVault…"
                           : walletAddress
-                            ? `Withdraw USDG${
-                                estWithdrawUsdgRaw > BigInt(0)
+                            ? `Withdraw USDT0${
+                                estWithdrawUsdt0Raw > BigInt(0)
                                   ? ` (≈ $${Number(
-                                      formatUnits(estWithdrawUsdgRaw, 6)
+                                      formatUnits(estWithdrawUsdt0Raw, 6)
                                     ).toFixed(2)})`
                                   : ""
                               }`
@@ -1383,10 +1385,10 @@ export function StakeApp({
                     </div>
                     <div className="p-2.5">
                       <div className="text-[9px] uppercase text-[#525866]">
-                        maxSingleBuyUsdg
+                        Max Single Buy Cap
                       </div>
                       <div className="font-semibold text-[#111318] text-[13px] mt-0.5">
-                        ${liveMaxSingleBuyUsd.toFixed(2)} USDG
+                        ${liveMaxSingleBuyUsd.toFixed(2)} USDT0
                       </div>
                     </div>
                     <div className="p-2.5">
@@ -1447,7 +1449,7 @@ export function StakeApp({
 
                   <p className="font-mono text-[11px] text-[#525866] leading-relaxed">
                     Non-custodial vault: freezing halts new buys immediately so
-                    LP cannot be drained; LP wallets withdraw unreserved USDG
+                    LP cannot be drained; LP wallets withdraw unreserved USDT0
                     directly via the WITHDRAW LP tab above.
                   </p>
                 </div>

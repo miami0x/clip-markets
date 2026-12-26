@@ -624,7 +624,7 @@ export function ClearingDeskApp({
           <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#FFFFFF]/90">
-                INK MAINNET (57073) · 1 SHARE = 1,000 ERC-20 SLIPS · DIRECT USDG
+                INK MAINNET (57073) · 1 SHARE = 1,000 ERC-20 SLIPS · DIRECT USDT0
               </div>
               <h1 className="font-pixel text-[22px] sm:text-[28px] leading-tight uppercase mt-0.5">
                 FRACTIONAL OPTION CLEARING DESK
@@ -636,7 +636,7 @@ export function ClearingDeskApp({
               </span>
               {vaultSnapshot && (
                 <span className="px-2.5 py-1 bg-[#FFFFFF]/15 text-[#FFFFFF] border border-[#FFFFFF]/60 font-semibold">
-                  VAULT TVL: ${vaultSnapshot.vaultBackingUsdg.toFixed(2)} USDG
+                  VAULT TVL: ${vaultSnapshot.vaultBackingUsdt0.toFixed(2)} USDT0
                 </span>
               )}
               <button
@@ -696,9 +696,9 @@ export function ClearingDeskApp({
                       <strong className="text-[#B8F83B]">
                         $
                         {visibleOpenPositions
-                          .reduce((acc, p) => acc + p.liveNetCashOutUsdg, 0)
+                          .reduce((acc, p) => acc + p.liveNetCashOutUsdt0, 0)
                           .toFixed(2)}{" "}
-                        USDG
+                        USDT0
                       </strong>
                     </span>
                     <button
@@ -745,8 +745,8 @@ export function ClearingDeskApp({
                     <tbody className="divide-y divide-[#111318]">
                       {visibleOpenPositions.map((pos) => {
                         const isPos =
-                          pos.unrealizedPnlUsdg !== null &&
-                          pos.unrealizedPnlUsdg >= 0;
+                          pos.unrealizedPnlUsdt0 !== null &&
+                          pos.unrealizedPnlUsdt0 >= 0;
                         return (
                           <tr
                             key={pos.tranche.trancheId}
@@ -805,10 +805,10 @@ export function ClearingDeskApp({
                               )}
                             </td>
                             <td className="py-2.5 px-2 text-right font-semibold text-[#111318] whitespace-nowrap">
-                              ${pos.liveNetCashOutUsdg.toFixed(2)}
+                              ${pos.liveNetCashOutUsdt0.toFixed(2)}
                             </td>
                             <td className="py-2.5 px-2 text-right whitespace-nowrap">
-                              {pos.unrealizedPnlUsdg !== null &&
+                              {pos.unrealizedPnlUsdt0 !== null &&
                               pos.unrealizedPnlPct !== null ? (
                                 <span
                                   className={`font-bold ${
@@ -816,7 +816,7 @@ export function ClearingDeskApp({
                                   }`}
                                 >
                                   {isPos ? "+" : "-"}$
-                                  {Math.abs(pos.unrealizedPnlUsdg).toFixed(2)} (
+                                  {Math.abs(pos.unrealizedPnlUsdt0).toFixed(2)} (
                                   {isPos ? "+" : ""}
                                   {pos.unrealizedPnlPct.toFixed(1)}%)
                                 </span>
@@ -878,7 +878,7 @@ export function ClearingDeskApp({
                         {activeMarket && (
                           <span className="font-mono text-[10.5px] text-[#7C69FF] font-semibold">
                             {activeMarket.onChainSymbol ?? activeMarket.symbol}{" "}
-                            · V3 USDG
+                            · V3 Oracle
                           </span>
                         )}
                       </div>
@@ -895,7 +895,7 @@ export function ClearingDeskApp({
                           markets.map((m) => (
                             <option key={m.symbol} value={m.symbol}>
                               {m.symbol} ({m.onChainSymbol ?? m.symbol}) — $
-                              {m.priceUsd.toFixed(2)} (V3 USDG)
+                              {m.priceUsd.toFixed(2)} (V3 Oracle)
                             </option>
                           ))
                         )}
@@ -1110,7 +1110,7 @@ export function ClearingDeskApp({
                               matchedOnChainTranche?.maxPayoutPerShareUsd ??
                               Math.round(activeMarket!.priceUsd * 0.35)
                             ).toFixed(2)}{" "}
-                            USDG
+                            USDT0
                           </div>
 
                           <div className="text-[#525866]">Breakeven</div>
@@ -1178,7 +1178,7 @@ export function ClearingDeskApp({
                       (vaultSnapshot?.maxTrancheUtilizationBps ?? 3500) / 100
                     )}
                     % per-tranche cap · $
-                    {Math.round(vaultSnapshot?.maxSingleBuyUsdg ?? 50)} max
+                    {Math.round(vaultSnapshot?.maxSingleBuyUsdt0 ?? 50)} max
                     order ·{" "}
                     {((vaultSnapshot?.cashOutSpreadBps ?? 400) / 100).toFixed(0)}
                     % exit spread ·{" "}
@@ -1190,7 +1190,7 @@ export function ClearingDeskApp({
                     <strong className="text-[#111318]">
                       single-sided slip asks
                     </strong>{" "}
-                    on Uniswap V3 or external DEXs (no USDG LP at risk) while{" "}
+                    on Uniswap V3 or external DEXs (no USDT0 LP at risk) while{" "}
                     <code className="font-mono text-[11px] text-[#111318]">
                       SlipsVault
                     </code>{" "}

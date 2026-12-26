@@ -192,25 +192,26 @@ function defaultMaxPayoutUsd(
 }
 
 /**
- * Compute USDG price per 1 xStock from a Uniswap V3 pool's slot0.sqrtPriceX96,
- * respecting token0/token1 ordering and exact on-chain decimals (18 dec xStock vs 6 dec USDG).
+ * Compute USD spot price per 1 xStock from a Uniswap V3 pool's slot0.sqrtPriceX96,
+ * respecting token0/token1 ordering and exact on-chain decimals (18 dec xStock vs 6 dec quote).
+ * Uses the read-only V3 pool oracle quote token (SLIPS_CONTRACTS.v3OracleQuoteUsd).
  */
-function computeV3UsdgSpotPrice({
+function computeV3OracleSpotPrice({
   sqrtPriceX96,
   token0,
   token1,
   xStockAddress,
   xStockDecimals,
-  usdgAddress,
-  usdgDecimals,
+  oracleQuoteAddress,
+  oracleQuoteDecimals,
 }: {
   sqrtPriceX96: bigint;
   token0: `0x${string}`;
   token1: `0x${string}`;
   xStockAddress: `0x${string}`;
   xStockDecimals: number;
-  usdgAddress: `0x${string}`;
-  usdgDecimals: number;
+  oracleQuoteAddress: `0x${string}`;
+  oracleQuoteDecimals: number;
 }): number | null {
   if (sqrtPriceX96 <= BigInt(0)) return null;
   const ratio = Number(sqrtPriceX96) / Q96;
@@ -220,18 +221,19 @@ function computeV3UsdgSpotPrice({
   const t0 = token0.toLowerCase();
   const t1 = token1.toLowerCase();
   const xAddr = xStockAddress.toLowerCase();
-  const uAddr = usdgAddress.toLowerCase();
+  const qAddr = oracleQuoteAddress.toLowerCase();
 
-  if (t0 === xAddr && t1 === uAddr) {
-    const price = rawPrice1Per0 * Math.pow(10, xStockDecimals - usdgDecimals);
+  if (t0 === xAddr && t1 === qAddr) {
+    const price =
+      rawPrice1Per0 * Math.pow(10, xStockDecimals - oracleQuoteDecimals);
     return Number.isFinite(price) && price > 0 ? price : null;
   }
 
-  if (t0 === uAddr && t1 === xAddr) {
-    const xStockPerUsdg =
-      rawPrice1Per0 * Math.pow(10, usdgDecimals - xStockDecimals);
-    if (!Number.isFinite(xStockPerUsdg) || xStockPerUsdg <= 0) return null;
-    const price = 1 / xStockPerUsdg;
+  if (t0 === qAddr && t1 === xAddr) {
+    const xStockPerQuote =
+      rawPrice1Per0 * Math.pow(10, oracleQuoteDecimals - xStockDecimals);
+    if (!Number.isFinite(xStockPerQuote) || xStockPerQuote <= 0) return null;
+    const price = 1 / xStockPerQuote;
     return Number.isFinite(price) && price > 0 ? price : null;
   }
 
@@ -283,7 +285,8 @@ async function fetchLiveInkXStockMarkets(): Promise<{
   markets: UnderlyingMarket[];
   unavailableSymbols: string[];
 }> {
-  const usdgAddr = SLIPS_CONTRACTS.usdg;
+  // Read-only V3 pool USD quote token (6 dec) for spot price oracle discovery ONLY
+  const oracleQuoteAddr = SLIPS_CONTRACTS.v3OracleQuoteUsd;
   const contracts = INK_XSTOCK_SPECS.flatMap((spec) => [
     {
       address: spec.v3Pool,
@@ -322,7 +325,7 @@ async function fetchLiveInkXStockMarkets(): Promise<{
       args: [spec.v3Pool] as const,
     },
     {
-      address: usdgAddr,
+      address: oracleQuoteAddr,
       abi: ERC20_ABI,
       functionName: "balanceOf" as const,
       args: [spec.v3Pool] as const,
@@ -380,14 +383,14 @@ async function fetchLiveInkXStockMarkets(): Promise<{
     const supplyBigInt =
       supRes?.status === "success" ? (supRes.result as bigint) : null;
 
-    const spotUsd = computeV3UsdgSpotPrice({
+    const spotUsd = computeV3OracleSpotPrice({
       sqrtPriceX96: slot0[0],
       token0,
       token1,
       xStockAddress: spec.token,
       xStockDecimals: decimals,
-      usdgAddress: usdgAddr,
-      usdgDecimals: 6,
+      oracleQuoteAddress: oracleQuoteAddr,
+      oracleQuoteDecimals: 6,
     });
 
     if (spotUsd === null) {
@@ -399,11 +402,11 @@ async function fetchLiveInkXStockMarkets(): Promise<{
       xBalRes?.status === "success"
         ? Number(formatUnits(xBalRes.result as bigint, decimals))
         : 0;
-    const uPoolBal =
+    const quotePoolBal =
       uBalRes?.status === "success"
         ? Number(formatUnits(uBalRes.result as bigint, 6))
         : 0;
-    const onChainLiquidityUsd = uPoolBal + xPoolBal * spotUsd;
+    const onChainLiquidityUsd = quotePoolBal + xPoolBal * spotUsd;
 
     const dex = dexMetrics.get(spec.token.toLowerCase());
     const liquidityUsd =
@@ -415,7 +418,7 @@ async function fetchLiveInkXStockMarkets(): Promise<{
       symbol: spec.symbol,
       name: spec.name,
       address: spec.token,
-      quoteSymbol: "USDG",
+      quoteSymbol: "USD",
       dexId: "uniswap-v3",
       pairAddress: spec.v3Pool,
       pairUrl:
@@ -725,15 +728,15 @@ async function fetchLiveProtocolOnChain(
           quoteUpdatedAt: Number(raw.quoteUpdatedAt),
           vaultSoldSlips: Number(formatUnits(raw.vaultSoldSlips, 18)),
           vaultSoldSlipsRaw: raw.vaultSoldSlips.toString(),
-          vaultReservedUsdg: Number(formatUnits(raw.vaultReservedUsdg, 6)),
+          vaultReservedUsdt0: Number(formatUnits(raw.vaultReservedUsdg, 6)),
           writerMintedSlips: Number(formatUnits(raw.writerMintedSlips, 18)),
           settled: raw.settled,
           settlementSpotUsd: Number(raw.settlementSpotE8) / 1e8,
           payoutPerShareUsd: Number(raw.payoutPerShareE6) / 1e6,
-          exercisePoolUsdg: Number(formatUnits(raw.exercisePoolUsdg, 6)),
+          exercisePoolUsdt0: Number(formatUnits(raw.exercisePoolUsdg, 6)),
           vaultEnabled: Boolean(raw.vaultEnabled),
-          maxBuyableUsdg: Number(formatUnits(maxBuyableRaw, 6)),
-          maxBuyableUsdgRaw: maxBuyableRaw.toString(),
+          maxBuyableUsdt0: Number(formatUnits(maxBuyableRaw, 6)),
+          maxBuyableUsdt0Raw: maxBuyableRaw.toString(),
           ivPct,
           delta: bs.delta,
           breakeven:
@@ -752,27 +755,27 @@ async function fetchLiveProtocolOnChain(
         : BigInt(50_000_000);
 
     const vaultSnapshot: VaultProtocolSnapshot = {
-      vaultBackingUsdg: Number(formatUnits(getBigInt(0), 6)),
-      availableLiquidityUsdg: Number(formatUnits(getBigInt(1), 6)),
-      totalVaultReservedUsdg: Number(formatUnits(getBigInt(2), 6)),
-      totalWriterCollateralUsdg: Number(formatUnits(getBigInt(3), 6)),
-      totalUnclaimedCreatorFeesUsdg: Number(formatUnits(getBigInt(4), 6)),
-      totalExercisePoolsUsdg: Number(formatUnits(getBigInt(5), 6)),
+      vaultBackingUsdt0: Number(formatUnits(getBigInt(0), 6)),
+      availableLiquidityUsdt0: Number(formatUnits(getBigInt(1), 6)),
+      totalVaultReservedUsdt0: Number(formatUnits(getBigInt(2), 6)),
+      totalWriterCollateralUsdt0: Number(formatUnits(getBigInt(3), 6)),
+      totalUnclaimedCreatorFeesUsdt0: Number(formatUnits(getBigInt(4), 6)),
+      totalExercisePoolsUsdt0: Number(formatUnits(getBigInt(5), 6)),
       protocolFeeBps: getNumber(6, 40),
       creatorFeeShareBps: getNumber(7, 2500),
       cashOutSpreadBps: getNumber(8, 400),
       maxTrancheUtilizationBps: getNumber(11, 3500),
-      maxSingleBuyUsdg: Number(formatUnits(maxSingleBuyRaw, 6)),
+      maxSingleBuyUsdt0: Number(formatUnits(maxSingleBuyRaw, 6)),
       cashOutCooldownSec: getNumber(13, 900),
       maxQuoteAge: getNumber(9, 1800),
-      wethUsdgPoolFee: getNumber(10, 100),
+      wethSettlementPoolFee: getNumber(10, 100),
       wethPriceUsd: null,
       activeTrancheCount: onChainTranches.length,
       stakingToken,
       totalStakedRaw: totalStakedRaw.toString(),
       totalStakedFormatted: Number(formatUnits(totalStakedRaw, 18)),
-      totalFeesDistributedUsdg: Number(formatUnits(getBigInt(16), 6)),
-      undistributedRewardsUsdg: Number(formatUnits(getBigInt(17), 6)),
+      totalFeesDistributedUsdt0: Number(formatUnits(getBigInt(16), 6)),
+      undistributedRewardsUsdt0: Number(formatUnits(getBigInt(17), 6)),
       dripDurationSec: getNumber(18, 7 * 86_400),
       discountTiers,
     };
@@ -804,7 +807,7 @@ function buildReferenceTranches(
       settled: live.settled,
       quoteUpdatedAt: live.quoteUpdatedAt,
       vaultEnabled: live.vaultEnabled,
-      maxBuyableUsdg: live.maxBuyableUsdg,
+      maxBuyableUsdt0: live.maxBuyableUsdt0,
       symbol: live.underlyingSymbol,
       underlyingAddress: live.underlying,
       side: live.side,
@@ -990,7 +993,7 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
         slipsFactory: SLIPS_CONTRACTS.slipsFactory,
         slipsVault: SLIPS_CONTRACTS.slipsVault,
         slipsStaking: SLIPS_CONTRACTS.slipsStaking,
-        usdg: SLIPS_CONTRACTS.usdg,
+        usdt0: SLIPS_CONTRACTS.usdt0,
         weth: SLIPS_CONTRACTS.weth,
         swapRouter02: SLIPS_CONTRACTS.swapRouter02,
       },

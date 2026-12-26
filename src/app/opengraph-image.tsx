@@ -95,7 +95,7 @@ export default function OpenGraphImage() {
               <span style={{ color: "#7C69FF", fontWeight: 700 }}>
                 1 share = 1,000 tradeable ERC-20 slips · Ink Mainnet (57073)
               </span>
-              <span>Direct USDG settlement with real USDG staking yield.</span>
+              <span>Direct USDT0 settlement with real USDT0 staking yield.</span>
             </div>
           </div>
 
@@ -276,7 +276,7 @@ export default function OpenGraphImage() {
               >
                 24/7
               </span>
-              <span style={{ fontSize: "13px" }}>DIRECT USDG</span>
+              <span style={{ fontSize: "13px" }}>DIRECT USDT0</span>
             </div>
           </div>
         </div>

@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Slips Market Automated Quote & Settlement Keeper (Ink Mainnet 57073)
+ * Slips Market Automated Quote & Settlement Keeper (Ink Mainnet 57073 · USDT0)
  *
- * Reads live xStock/USDG spot prices directly from verified Ink Mainnet Uniswap V3
- * pools (wNVDAx/USDG, wTSLAx/USDG, wSPYx/USDG), computes capped-spread Black-Scholes
+ * Reads live xStock/USD spot prices directly from verified Ink Mainnet Uniswap V3
+ * oracle pools (wNVDAx, wTSLAx, wSPYx), computes capped-spread Black-Scholes
  * fair mark prices with intrinsic floors & sanity clamps, pushes `updateQuotes`
  * whenever drift >= 0.5% or quote age >= maxQuoteAge / 2, and calls `settleTranche`
- * for any expired unsettled tranche.
+ * for any expired unsettled tranche on the USDT0 SlipsVault.
  *
  * Usage:
  *   node scripts/slips-keeper.mjs --dry-run
@@ -45,9 +45,12 @@ const SECONDS_PER_YEAR = 31_536_000;
 const MIN_MARK_E8 = 20_000; // $0.000200 / slip floor
 const Q96 = 2 ** 96;
 
-const DEFAULT_USDG_ADDRESS = "0xe343167631d89B6Ffc58B88d6b7fB0228795491D";
+// Read-only quote token (6 dec) inside Ink's Uniswap V3 xStock oracle pools ONLY
+// (Do NOT replace with USDT0 — these 3 V3 pools are paired against this 6-dec USD token)
+const V3_ORACLE_QUOTE_USD_ADDRESS =
+  "0xe343167631d89B6Ffc58B88d6b7fB0228795491D";
 
-// Verified Ink Mainnet (57073) xStock underlyings & 0.05% (fee=500) Uniswap V3 USDG pools
+// Verified Ink Mainnet (57073) xStock underlyings & 0.05% (fee=500) Uniswap V3 oracle pools
 const INK_V3_POOLS_BY_UNDERLYING = {
   "0xa8ddb5cd96b5222afe198316e9a57caa642850d5": {
     symbol: "wNVDAx",
@@ -152,8 +155,6 @@ function resolveAddresses() {
 
   const factoryAddress = process.env.SLIPS_FACTORY || deployment.slipsFactory;
   const vaultAddress = process.env.SLIPS_VAULT || deployment.slipsVault;
-  const usdgAddress =
-    process.env.USDG_ADDRESS || deployment.usdg || DEFAULT_USDG_ADDRESS;
 
   if (!factoryAddress || !vaultAddress) {
     throw new Error(
@@ -161,7 +162,7 @@ function resolveAddresses() {
     );
   }
 
-  return { factoryAddress, vaultAddress, usdgAddress };
+  return { factoryAddress, vaultAddress };
 }
 
 function loadKeeperAccount() {
@@ -313,17 +314,17 @@ function computeCappedMarkPriceE8({
 }
 
 /**
- * Read live USDG spot prices directly from Ink Mainnet Uniswap V3 xStock/USDG pools.
- * Uses exact on-chain token0/token1 ordering and token decimals (18 dec xStock vs 6 dec USDG).
+ * Read live USD spot prices directly from Ink Mainnet Uniswap V3 xStock oracle pools.
+ * Uses exact on-chain token0/token1 ordering and token decimals (18 dec xStock vs 6 dec quote).
  */
 async function fetchInkV3PoolSpots(
   publicClient,
   underlyingAddresses,
-  usdgAddress
+  oracleQuoteAddress = V3_ORACLE_QUOTE_USD_ADDRESS
 ) {
   const unique = [...new Set(underlyingAddresses.map((a) => a.toLowerCase()))];
   const spots = new Map();
-  const usdgLower = usdgAddress.toLowerCase();
+  const quoteLower = oracleQuoteAddress.toLowerCase();
 
   await Promise.all(
     unique.map(async (addrLower) => {
@@ -373,9 +374,9 @@ async function fetchInkV3PoolSpots(
       const human1Per0 = rawPrice1Per0 * Math.pow(10, Number(dec0) - Number(dec1));
 
       let priceUsd = null;
-      if (t0 === addrLower && t1 === usdgLower) {
+      if (t0 === addrLower && t1 === quoteLower) {
         priceUsd = human1Per0;
-      } else if (t0 === usdgLower && t1 === addrLower) {
+      } else if (t0 === quoteLower && t1 === addrLower) {
         priceUsd = human1Per0 > 0 ? 1 / human1Per0 : null;
       }
 
@@ -421,7 +422,6 @@ async function runCycle({
   account,
   factoryAddress,
   vaultAddress,
-  usdgAddress,
   dryRun,
 }) {
   const nowSec = Math.floor(Date.now() / 1000);
@@ -476,7 +476,7 @@ async function runCycle({
   const spotsByAddr = await fetchInkV3PoolSpots(
     publicClient,
     allNeededUnderlyings,
-    usdgAddress
+    V3_ORACLE_QUOTE_USD_ADDRESS
   );
 
   // 1. Settle any expired unsettled tranches via settleTranche
@@ -484,7 +484,7 @@ async function runCycle({
     const liveSpotUsd = spotsByAddr.get(t.underlying.toLowerCase());
     if (!liveSpotUsd) {
       console.warn(
-        `[keeper] Warning: no Ink V3 USDG pool found to settle ${t.symbol} (${t.underlying}); skipping.`
+        `[keeper] Warning: no Ink V3 oracle pool found to settle ${t.symbol} (${t.underlying}); skipping.`
       );
       continue;
     }
@@ -530,7 +530,7 @@ async function runCycle({
     const liveSpotUsd = spotsByAddr.get(addrLower);
     if (!liveSpotUsd) {
       console.warn(
-        `[keeper] Warning: no Ink V3 USDG pool spot found for ${t.symbol} (${t.underlying}); skipping.`
+        `[keeper] Warning: no Ink V3 oracle pool spot found for ${t.symbol} (${t.underlying}); skipping.`
       );
       continue;
     }
@@ -637,7 +637,7 @@ async function main() {
   const dryRun = args.has("--dry-run");
   const runOnce = args.has("--once") || dryRun;
 
-  const { factoryAddress, vaultAddress, usdgAddress } = resolveAddresses();
+  const { factoryAddress, vaultAddress } = resolveAddresses();
 
   const publicClient = createPublicClient({
     chain: inkChain,
@@ -664,7 +664,6 @@ async function main() {
         account,
         factoryAddress,
         vaultAddress,
-        usdgAddress,
         dryRun,
       });
     } catch (err) {
