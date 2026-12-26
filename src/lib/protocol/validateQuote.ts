@@ -6,6 +6,7 @@ export interface ValidatedQuoteInput {
   side: OptionSide;
   strike: number;
   expiryDays: number;
+  expiryTimestamp?: number;
   ivPct: number;
   shares: number;
 }
@@ -82,6 +83,22 @@ export function validateQuoteInput(raw: Record<string, unknown>): QuoteValidatio
     };
   }
 
+  const expiryTimestampRaw = parseNum(raw.expiryTimestamp);
+  let expiryTimestamp: number | undefined;
+  if (expiryTimestampRaw !== undefined) {
+    if (
+      !Number.isFinite(expiryTimestampRaw) ||
+      expiryTimestampRaw < 1_700_000_000 ||
+      expiryTimestampRaw > 4_000_000_000
+    ) {
+      return {
+        ok: false,
+        error: "Invalid 'expiryTimestamp': must be a valid unix timestamp in seconds.",
+      };
+    }
+    expiryTimestamp = Math.floor(expiryTimestampRaw);
+  }
+
   return {
     ok: true,
     data: {
@@ -90,6 +107,7 @@ export function validateQuoteInput(raw: Record<string, unknown>): QuoteValidatio
       side: sideRaw,
       strike,
       expiryDays,
+      expiryTimestamp,
       ivPct,
       shares,
     },

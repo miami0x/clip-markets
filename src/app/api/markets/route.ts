@@ -1,14 +1,16 @@
-import { connection, NextResponse } from "next/server";
+import { connection, NextRequest, NextResponse } from "next/server";
 import {
   INK_CHAIN_ID,
   slipsProtocolAdapter,
   UpstreamUnavailableError,
 } from "@/lib/protocol/adapter";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   await connection();
   try {
-    const payload = await slipsProtocolAdapter.getMarkets();
+    const freshParam = request.nextUrl.searchParams.get("fresh");
+    const forceRefresh = freshParam === "1" || freshParam === "true";
+    const payload = await slipsProtocolAdapter.getMarkets({ forceRefresh });
     return NextResponse.json(payload, {
       status: 200,
       headers: {

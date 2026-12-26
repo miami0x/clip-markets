@@ -16,10 +16,12 @@ import {
 import { SLIPS_CONTRACTS } from "@/lib/contracts/abis";
 import type {
   ChainStatus,
+  CustomTrancheDraft,
   MarketsPayload,
   OnChainTranche,
   ReferenceTranche,
 } from "@/lib/protocol/types";
+import { buildCustomTrancheDraft } from "@/lib/protocol/customDraft";
 import {
   connectInkWallet,
   disconnectInkWallet,
@@ -103,6 +105,11 @@ export function SplitLandingApp({
 
   const [selectedCardIdx, setSelectedCardIdx] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerCustomDraft, setDrawerCustomDraft] =
+    useState<CustomTrancheDraft | null>(null);
+  const [drawerInitialTab, setDrawerInitialTab] = useState<
+    "buy" | "write" | "manage" | "create" | undefined
+  >(undefined);
   const [walletAddress, setWalletAddress] = useState<`0x${string}` | null>(null);
   const [walletName, setWalletName] = useState<string | null>(null);
   const [walletConnecting, setWalletConnecting] = useState(false);
@@ -181,13 +188,17 @@ export function SplitLandingApp({
     return () => ctx.revert();
   }, [markets.length]);
 
-  const refreshLiveTelemetry = useCallback(async (showSpinner = false) => {
-    if (showSpinner) setRefreshing(true);
-    try {
-      const [statusRes, marketsRes] = await Promise.all([
-        fetch("/api/chain-status", { cache: "no-store" }),
-        fetch("/api/markets", { cache: "no-store" }),
-      ]);
+  const refreshLiveTelemetry = useCallback(
+    async (showSpinner = false, forceFresh = false) => {
+      if (showSpinner) setRefreshing(true);
+      try {
+        const marketsUrl = forceFresh
+          ? `/api/markets?fresh=1&t=${Date.now()}`
+          : "/api/markets";
+        const [statusRes, marketsRes] = await Promise.all([
+          fetch("/api/chain-status", { cache: "no-store" }),
+          fetch(marketsUrl, { cache: "no-store" }),
+        ]);
 
       if (statusRes.ok) {
         const s = (await statusRes.json()) as ChainStatus;
@@ -291,6 +302,43 @@ export function SplitLandingApp({
     }
   };
 
+  const handleOpenTradeDrawer = useCallback(() => {
+    if (activeSlip && !activeSlip.isLiveOnChain) {
+      const draft = buildCustomTrancheDraft({
+        symbol: activeSlip.symbol,
+        underlyingAddress: activeSlip.underlyingAddress,
+        spotUsd: activeSlip.spotUsd,
+        side: activeSlip.side,
+        strikeUsd: activeSlip.strike,
+        expiryDays: activeSlip.expiryDays,
+        expiryTimestamp: activeSlip.expiryTimestamp,
+        ivPct: activeSlip.ivPct,
+        shares: activeSlip.shares,
+        nowMs: anchorNowMs,
+      });
+      setDrawerCustomDraft(draft);
+      setDrawerInitialTab("create");
+    } else {
+      setDrawerCustomDraft(null);
+      setDrawerInitialTab(
+        activeOnChainTranche?.vaultEnabled === false ? "write" : "buy"
+      );
+    }
+    setDrawerOpen(true);
+  }, [activeSlip, activeOnChainTranche, anchorNowMs]);
+
+  const handleCloseDrawer = useCallback(() => {
+    setDrawerOpen(false);
+    setDrawerCustomDraft(null);
+  }, []);
+
+  const handleDrawerTxConfirmed = useCallback(
+    (forceFresh = false) => {
+      void refreshLiveTelemetry(false, forceFresh);
+    },
+    [refreshLiveTelemetry]
+  );
+
   const drawerParams = useMemo(
     () => ({
       symbol: activeSlip?.symbol ?? "NVDA",
@@ -298,6 +346,7 @@ export function SplitLandingApp({
       side: activeSlip?.side ?? ("call" as const),
       strike: activeSlip?.strike ?? 145,
       expiryDays: activeSlip?.expiryDays ?? 30,
+      expiryTimestamp: activeSlip?.expiryTimestamp,
       ivPct: activeSlip?.ivPct ?? 58,
       shares: activeSlip?.shares ?? 1,
     }),
@@ -624,7 +673,7 @@ export function SplitLandingApp({
           <HeroClearingTicket
             tranche={activeSlip}
             anchorNowMs={anchorNowMs}
-            onOpenTrade={() => setDrawerOpen(true)}
+            onOpenTrade={handleOpenTradeDrawer}
           />
 
           <div className="pt-2 border-t border-[#FFFFFF]/70 grid grid-cols-3 gap-2">
@@ -660,7 +709,7 @@ export function SplitLandingApp({
       <SlipsFractionalPress
         activeSlip={activeSlip}
         activeMarket={activeMarket}
-        onOpenTrade={() => setDrawerOpen(true)}
+        onOpenTrade={handleOpenTradeDrawer}
       />
 
       {/* BAND 02: 02 · WHY SLIPS MARKET */}
@@ -672,14 +721,14 @@ export function SplitLandingApp({
       {/* BAND 03: 03 · ANATOMY OF A SLIP */}
       <SlipsSlipAnatomy
         activeSlip={activeSlip}
-        onOpenTrade={() => setDrawerOpen(true)}
+        onOpenTrade={handleOpenTradeDrawer}
       />
 
       {/* BAND 04: 04 · HOW IT WORKS */}
       <SlipsMechanicsTour
         selectedTranche={activeSlip}
         anchorNowMs={anchorNowMs}
-        onOpenTrade={() => setDrawerOpen(true)}
+        onOpenTrade={handleOpenTradeDrawer}
       />
 
       {/* BAND 05: 05 · ROUTING & LIVE MCP PLAYGROUND */}
@@ -905,7 +954,11 @@ export function SplitLandingApp({
                 </Link>
                 <button
                   type="button"
-                  onClick={() => setDrawerOpen(true)}
+                  onClick={() => {
+                    setDrawerCustomDraft(null);
+                    setDrawerInitialTab("manage");
+                    setDrawerOpen(true);
+                  }}
                   className="px-3.5 py-2 border border-[#111318] bg-[#B8F83B] hover:bg-[#CCFF66] font-mono text-[11px] font-semibold uppercase text-[#111318] cursor-pointer"
                 >
                   Supply LP USDT0
@@ -1147,13 +1200,16 @@ export function SplitLandingApp({
 
       <SlipsTradeDrawer
         open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
+        onClose={handleCloseDrawer}
         params={drawerParams}
-        activeOnChainTranche={activeOnChainTranche}
+        activeOnChainTranche={drawerCustomDraft ? null : activeOnChainTranche}
+        customDraft={drawerCustomDraft}
+        onChainTranches={onChainTranches}
         vaultSnapshot={vaultSnapshot}
         walletAddress={walletAddress}
         onConnectWallet={handleConnectWallet}
-        onTxConfirmed={() => void refreshLiveTelemetry(false)}
+        initialTab={drawerInitialTab}
+        onTxConfirmed={handleDrawerTxConfirmed}
       />
     </div>
   );

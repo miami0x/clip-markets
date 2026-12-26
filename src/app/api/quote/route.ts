@@ -41,6 +41,7 @@ export async function GET(request: NextRequest) {
     side: sp.get("side") ?? undefined,
     strike: sp.get("strike") ?? undefined,
     expiryDays: sp.get("expiryDays") ?? undefined,
+    expiryTimestamp: sp.get("expiryTimestamp") ?? undefined,
     ivPct: sp.get("ivPct") ?? undefined,
     shares: sp.get("shares") ?? undefined,
   });

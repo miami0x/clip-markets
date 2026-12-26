@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatUnits, parseUnits } from "viem";
 import {
   Check,
@@ -15,10 +15,18 @@ import {
   X,
 } from "lucide-react";
 import { SLIPS_CONTRACTS } from "@/lib/contracts/abis";
+import {
+  formatExpiryShort,
+  resolveExpiryTimestamp,
+} from "@/lib/pricing/blackScholes";
+import {
+  buildCustomTrancheDraft,
+  findMatchingOnChainTranche,
+} from "@/lib/protocol/customDraft";
 import type {
+  CustomTrancheDraft,
   OnChainTranche,
   OptionSide,
-  QuoteResponse,
   VaultProtocolSnapshot,
 } from "@/lib/protocol/types";
 import {
@@ -53,19 +61,24 @@ interface SlipsTradeDrawerProps {
     side: OptionSide;
     strike: number;
     expiryDays: number;
+    expiryTimestamp?: number;
     ivPct: number;
     shares: number;
   };
   activeOnChainTranche?: OnChainTranche | null;
+  customDraft?: CustomTrancheDraft | null;
+  onChainTranches?: OnChainTranche[];
   vaultSnapshot?: VaultProtocolSnapshot | null;
   walletAddress: `0x${string}` | null;
   onConnectWallet: () => Promise<`0x${string}` | null>;
-  onTxConfirmed?: () => void;
+  onTxConfirmed?: (forceFresh?: boolean) => void;
   initialTab?: TradeTab;
   openPosition?: UserOpenPosition | null;
 }
 
 const QUICK_USD_CHIPS = [5, 10, 25, 50, 100] as const;
+const CREATE_EXPIRY_OPTIONS = [7, 14, 30, 60, 90] as const;
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as const;
 
 function formatCooldownRemaining(seconds: number): string {
   const safe = Math.max(0, Math.ceil(seconds));
@@ -74,11 +87,19 @@ function formatCooldownRemaining(seconds: number): string {
   return `${mins}m ${String(secs).padStart(2, "0")}s`;
 }
 
+function roundStrikeClean(val: number): number {
+  if (val >= 200) return Math.round(val / 5) * 5;
+  if (val >= 50) return Math.round(val);
+  return Number((Math.round(val * 2) / 2).toFixed(2));
+}
+
 export function SlipsTradeDrawer({
   open,
   onClose,
   params,
   activeOnChainTranche = null,
+  customDraft = null,
+  onChainTranches = [],
   vaultSnapshot = null,
   walletAddress,
   onConnectWallet,
@@ -86,6 +107,22 @@ export function SlipsTradeDrawer({
   initialTab,
   openPosition = null,
 }: SlipsTradeDrawerProps) {
+  // Never fall back to a canonical tranche when opened with a custom draft
+  const liveTranche: OnChainTranche | null = customDraft
+    ? null
+    : activeOnChainTranche;
+  const liveTrancheId = liveTranche?.trancheId ?? null;
+  const liveSlipToken = liveTranche?.slipToken ?? null;
+
+  // Stable primitive identity key — immune to object reference churn from background polls
+  const drawerSessionKey = !open
+    ? "closed"
+    : customDraft
+      ? `draft:${customDraft.underlyingSymbol}:${customDraft.isCall ? "C" : "P"}:${customDraft.strikePriceUsd}:${customDraft.expiryTimestamp}`
+      : liveTrancheId
+        ? `tranche:${liveTrancheId}`
+        : `custom:${params.symbol}:${params.side}:${params.strike}:${params.expiryTimestamp ?? params.expiryDays}`;
+
   const [tab, setTab] = useState<TradeTab>(initialTab ?? "buy");
   const [fetchedDrawerPosition, setFetchedDrawerPosition] =
     useState<UserOpenPosition | null>(null);
@@ -94,14 +131,33 @@ export function SlipsTradeDrawer({
   const [cashOutInput, setCashOutInput] = useState<string>("");
   const [lpDepositInput, setLpDepositInput] = useState<string>("25");
 
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [quoteData, setQuoteData] = useState<QuoteResponse | null>(null);
+  // Inline custom Create tab controls (initialized once per drawerSessionKey)
+  const [createSide, setCreateSide] = useState<OptionSide>(
+    customDraft?.side ?? liveTranche?.side ?? params.side
+  );
+  const [createStrikeInput, setCreateStrikeInput] = useState<string>(
+    String(
+      customDraft?.strikePriceUsd ?? liveTranche?.strikeUsd ?? params.strike
+    )
+  );
+  const [createExpiryDays, setCreateExpiryDays] = useState<number>(
+    customDraft?.expiryDays ?? liveTranche?.expiryDays ?? params.expiryDays
+  );
+  const [createPinnedExpiryTs, setCreatePinnedExpiryTs] = useState<
+    number | null
+  >(
+    customDraft?.expiryTimestamp ??
+      liveTranche?.expiryTimestamp ??
+      params.expiryTimestamp ??
+      null
+  );
+
   const [userState, setUserState] = useState<UserProtocolState | null>(null);
 
-  const [liveMaxBuyableUsd, setLiveMaxBuyableUsd] = useState<number | null>(
-    null
-  );
+  // Cache last good on-chain maxBuyable per trancheId so transient RPC blips never reset to $0.00
+  const [liveMaxBuyableByTranche, setLiveMaxBuyableByTranche] = useState<
+    Record<string, number>
+  >({});
   const [lastBuyTimestampSec, setLastBuyTimestampSec] = useState<number>(0);
   const [nowSec, setNowSec] = useState<number>(() =>
     Math.floor(Date.now() / 1000)
@@ -134,12 +190,164 @@ export function SlipsTradeDrawer({
   const [copiedCalldata, setCopiedCalldata] = useState(false);
   const [watchStatus, setWatchStatus] = useState<string | null>(null);
 
-  const liveTranche: OnChainTranche | null =
-    activeOnChainTranche ?? quoteData?.matchingOnChainTranche ?? null;
+  // Keep latest values in refs for stable session-keyed initialization
+  const onCloseRef = useRef(onClose);
+  const initSnapshotRef = useRef({
+    customDraft,
+    liveTranche,
+    params,
+    initialTab,
+  });
+  const initializedOrderKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    initSnapshotRef.current = {
+      customDraft,
+      liveTranche,
+      params,
+      initialTab,
+    };
+  });
+
+  // Escape key listener — decoupled from quote/data effects
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCloseRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  // ONE-TIME session initialization keyed strictly on stable primitive `drawerSessionKey`.
+  // Background `/api/markets` polls update live numbers in-place without resetting `tab`,
+  // flashing a loading screen, or wiping user inputs/tx receipts.
+  useEffect(() => {
+    if (!open || drawerSessionKey === "closed") return;
+    const snap = initSnapshotRef.current;
+
+    const targetTab: TradeTab = snap.initialTab
+      ? snap.initialTab
+      : snap.customDraft
+        ? "create"
+        : snap.liveTranche
+          ? snap.liveTranche.vaultEnabled
+            ? "buy"
+            : "write"
+          : "create";
+
+    setTab(targetTab);
+    setTxError(null);
+    setTxSuccess(null);
+    setWatchStatus(null);
+    initializedOrderKeyRef.current = null;
+
+    // Seed inline Create controls from the exact opened draft / tranche / params
+    setCreateSide(
+      snap.customDraft?.side ?? snap.liveTranche?.side ?? snap.params.side
+    );
+    setCreateStrikeInput(
+      String(
+        snap.customDraft?.strikePriceUsd ??
+          snap.liveTranche?.strikeUsd ??
+          snap.params.strike
+      )
+    );
+    setCreateExpiryDays(
+      snap.customDraft?.expiryDays ??
+        snap.liveTranche?.expiryDays ??
+        snap.params.expiryDays
+    );
+    setCreatePinnedExpiryTs(
+      snap.customDraft?.expiryTimestamp ??
+        snap.liveTranche?.expiryTimestamp ??
+        snap.params.expiryTimestamp ??
+        null
+    );
+  }, [open, drawerSessionKey, initialTab]);
+
+  // Known deployed tranches for duplicate detection on `4. Create`
+  const knownOnChainTranches = useMemo(() => {
+    if (onChainTranches.length > 0) return onChainTranches;
+    return liveTranche ? [liveTranche] : [];
+  }, [onChainTranches, liveTranche]);
+
+  const parsedCreateStrike = useMemo(() => {
+    const n = Number(createStrikeInput);
+    if (Number.isFinite(n) && n > 0) return n;
+    return customDraft?.strikePriceUsd ?? liveTranche?.strikeUsd ?? params.strike;
+  }, [createStrikeInput, customDraft, liveTranche, params.strike]);
+
+  const effectiveCreateExpiryTs = useMemo(() => {
+    if (createPinnedExpiryTs !== null) return createPinnedExpiryTs;
+    return resolveExpiryTimestamp(createExpiryDays);
+  }, [createPinnedExpiryTs, createExpiryDays]);
+
+  const effectiveCreateDraft: CustomTrancheDraft = useMemo(() => {
+    const sym =
+      customDraft?.underlyingSymbol ??
+      liveTranche?.underlyingSymbol ??
+      params.symbol;
+    const underlyingAddr =
+      customDraft?.underlyingAddress ?? liveTranche?.underlying ?? null;
+    const spot =
+      params.spotUsd > 0
+        ? params.spotUsd
+        : customDraft?.spotPriceUsd ?? liveTranche?.spotUsd ?? 100;
+    const iv = customDraft?.ivPct ?? liveTranche?.ivPct ?? params.ivPct;
+    const sh = customDraft?.shares ?? params.shares;
+
+    return buildCustomTrancheDraft({
+      symbol: sym,
+      underlyingAddress: underlyingAddr,
+      spotUsd: spot,
+      side: createSide,
+      strikeUsd: parsedCreateStrike,
+      expiryDays: createExpiryDays,
+      expiryTimestamp: effectiveCreateExpiryTs,
+      ivPct: iv,
+      shares: sh,
+    });
+  }, [
+    customDraft,
+    liveTranche,
+    params.symbol,
+    params.spotUsd,
+    params.ivPct,
+    params.shares,
+    createSide,
+    parsedCreateStrike,
+    createExpiryDays,
+    effectiveCreateExpiryTs,
+  ]);
+
+  // Detect if the exact (underlying, side, strike, expiry) in `4. Create` is already deployed on-chain
+  const duplicateOnChainTranche: OnChainTranche | null = useMemo(() => {
+    return findMatchingOnChainTranche(knownOnChainTranches, {
+      symbol: effectiveCreateDraft.underlyingSymbol,
+      side: effectiveCreateDraft.side,
+      strikeUsd: effectiveCreateDraft.strikePriceUsd,
+      expiryTimestamp: effectiveCreateDraft.expiryTimestamp,
+    });
+  }, [
+    knownOnChainTranches,
+    effectiveCreateDraft.underlyingSymbol,
+    effectiveCreateDraft.side,
+    effectiveCreateDraft.strikePriceUsd,
+    effectiveCreateDraft.expiryTimestamp,
+  ]);
+
+  const cachedLiveMaxBuyable = liveTrancheId
+    ? liveMaxBuyableByTranche[liveTrancheId.toLowerCase()]
+    : undefined;
 
   const effectiveMaxBuyableUsd =
-    liveMaxBuyableUsd !== null
-      ? liveMaxBuyableUsd
+    cachedLiveMaxBuyable !== undefined
+      ? cachedLiveMaxBuyable
       : liveTranche?.maxBuyableUsdt0 ?? 0;
 
   const vaultBackingUsdt0 = vaultSnapshot?.vaultBackingUsdt0 ?? 0;
@@ -189,26 +397,29 @@ export function SlipsTradeDrawer({
     return () => window.clearInterval(id);
   }, [open, isCooldownActive]);
 
+  // Silent stale-while-revalidate refresh of on-chain guards (never zeros last good maxBuyable on RPC error)
   const refreshLiveTrancheGuards = useCallback(async () => {
-    if (!liveTranche) {
-      setLiveMaxBuyableUsd(null);
+    if (!liveTrancheId) {
       setLastBuyTimestampSec(0);
       return;
     }
     try {
       const [maxBuy, lastTs] = await Promise.all([
-        fetchMaxBuyableUsdt0(liveTranche.trancheId),
+        fetchMaxBuyableUsdt0(liveTrancheId),
         walletAddress
-          ? fetchUserLastBuyTimestamp(liveTranche.trancheId, walletAddress)
+          ? fetchUserLastBuyTimestamp(liveTrancheId, walletAddress)
           : Promise.resolve(0),
       ]);
-      setLiveMaxBuyableUsd(maxBuy.formatted);
+      setLiveMaxBuyableByTranche((prev) => ({
+        ...prev,
+        [liveTrancheId.toLowerCase()]: maxBuy.formatted,
+      }));
       setLastBuyTimestampSec(lastTs);
       setNowSec(Math.floor(Date.now() / 1000));
     } catch {
-      // Fall back to snapshot maxBuyableUsdt0
+      // Keep last good maxBuyable value silently on transient RPC timeout
     }
-  }, [liveTranche, walletAddress]);
+  }, [liveTrancheId, walletAddress]);
 
   const refreshUserState = useCallback(async () => {
     if (!walletAddress) {
@@ -216,95 +427,111 @@ export function SlipsTradeDrawer({
       return;
     }
     try {
-      const tranchesList = liveTranche
-        ? [
-            {
-              trancheId: liveTranche.trancheId,
-              slipToken: liveTranche.slipToken,
-            },
-          ]
-        : [];
+      const tranchesList =
+        liveTrancheId && liveSlipToken
+          ? [{ trancheId: liveTrancheId, slipToken: liveSlipToken }]
+          : [];
       const st = await fetchUserProtocolState(walletAddress, tranchesList);
       setUserState(st);
     } catch {
-      // Keep previous user state on transient RPC timeout
+      // Keep previous user state silently on transient RPC timeout
     }
-  }, [walletAddress, liveTranche]);
+  }, [walletAddress, liveTrancheId, liveSlipToken]);
 
-  // Fetch quote preview on open / params change
+  // Silent background refresh of user state + live guards keyed on PRIMITIVE IDs only
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
 
-    const loadQuote = async () => {
-      setLoading(true);
-      setError(null);
-      setTxError(null);
-      setTxSuccess(null);
-      setWatchStatus(null);
-      try {
-        const res = await fetch("/api/quote", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(params),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(
-            data.error || `Quote API returned HTTP ${res.status}`
-          );
-        }
-        if (!cancelled) {
-          const parsed = data as QuoteResponse;
-          setQuoteData(parsed);
-          const hasLive = Boolean(
-            activeOnChainTranche ?? parsed.matchingOnChainTranche
-          );
-          if (initialTab) {
-            setTab(initialTab);
-          } else {
-            setTab(hasLive ? "buy" : "create");
+    void (async () => {
+      if (liveTrancheId) {
+        try {
+          const [maxBuy, lastTs] = await Promise.all([
+            fetchMaxBuyableUsdt0(liveTrancheId),
+            walletAddress
+              ? fetchUserLastBuyTimestamp(liveTrancheId, walletAddress)
+              : Promise.resolve(0),
+          ]);
+          if (!cancelled) {
+            setLiveMaxBuyableByTranche((prev) => ({
+              ...prev,
+              [liveTrancheId.toLowerCase()]: maxBuy.formatted,
+            }));
+            setLastBuyTimestampSec(lastTs);
+            setNowSec(Math.floor(Date.now() / 1000));
+            // Only auto-clamp default orderUsdInput once per opened drawer session
+            if (
+              maxBuy.formatted > 0 &&
+              initializedOrderKeyRef.current !== drawerSessionKey
+            ) {
+              initializedOrderKeyRef.current = drawerSessionKey;
+              setOrderUsdInput((prev) => {
+                const num = Number(prev);
+                const minAllowed = Math.min(
+                  5,
+                  Number(maxBuy.formatted.toFixed(2))
+                );
+                if (!Number.isFinite(num) || num <= 0) {
+                  return String(
+                    Math.min(10, Number(maxBuy.formatted.toFixed(2)))
+                  );
+                }
+                if (num > maxBuy.formatted) {
+                  return String(Number(maxBuy.formatted.toFixed(2)));
+                }
+                if (num < minAllowed) {
+                  return String(minAllowed);
+                }
+                return prev;
+              });
+            }
           }
+        } catch {
+          // Preserve last good value on transient RPC failure
         }
-      } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof Error ? err.message : "Unable to load quote preview"
-          );
-          setQuoteData(null);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
       }
-    };
 
-    void loadQuote();
+      if (walletAddress) {
+        try {
+          const tranchesList =
+            liveTrancheId && liveSlipToken
+              ? [{ trancheId: liveTrancheId, slipToken: liveSlipToken }]
+              : [];
+          const st = await fetchUserProtocolState(walletAddress, tranchesList);
+          if (!cancelled) setUserState(st);
+        } catch {
+          // Keep previous user state on transient RPC timeout
+        }
+      }
+    })();
 
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
     return () => {
       cancelled = true;
-      window.removeEventListener("keydown", onKey);
     };
-  }, [open, params, activeOnChainTranche, initialTab, onClose]);
+  }, [open, drawerSessionKey, walletAddress, liveTrancheId, liveSlipToken]);
 
-  // Fetch single-tranche live PnL position when not supplied via openPosition prop
+  // Fetch single-tranche live PnL position silently when not supplied via openPosition prop
   const hasMatchingOpenPositionProp = Boolean(
     openPosition &&
-      liveTranche &&
+      liveTrancheId &&
       openPosition.tranche.trancheId.toLowerCase() ===
-        liveTranche.trancheId.toLowerCase()
+        liveTrancheId.toLowerCase()
   );
   const spreadBpsForPosition = vaultSnapshot?.cashOutSpreadBps ?? 400;
 
   useEffect(() => {
-    if (!open || !walletAddress || !liveTranche || hasMatchingOpenPositionProp) {
+    if (
+      !open ||
+      !walletAddress ||
+      !liveTrancheId ||
+      hasMatchingOpenPositionProp
+    ) {
       return;
     }
+    const targetTranche = initSnapshotRef.current.liveTranche;
+    if (!targetTranche) return;
     let cancelled = false;
-    void fetchUserOpenPositions(walletAddress, [liveTranche], {
+    void fetchUserOpenPositions(walletAddress, [targetTranche], {
       cashOutSpreadBps: spreadBpsForPosition,
       spotBySymbol:
         params.spotUsd > 0 ? { [params.symbol]: params.spotUsd } : undefined,
@@ -323,7 +550,7 @@ export function SlipsTradeDrawer({
   }, [
     open,
     walletAddress,
-    liveTranche,
+    liveTrancheId,
     hasMatchingOpenPositionProp,
     spreadBpsForPosition,
     params.symbol,
@@ -333,80 +560,15 @@ export function SlipsTradeDrawer({
   const drawerPosition: UserOpenPosition | null = hasMatchingOpenPositionProp
     ? openPosition
     : fetchedDrawerPosition &&
-        liveTranche &&
+        liveTrancheId &&
         fetchedDrawerPosition.tranche.trancheId.toLowerCase() ===
-          liveTranche.trancheId.toLowerCase()
+          liveTrancheId.toLowerCase()
       ? fetchedDrawerPosition
       : null;
 
-  // Refresh user state + live maxBuyableUsdt0 + lastBuyTimestamp asynchronously
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-
-    void (async () => {
-      if (liveTranche) {
-        try {
-          const [maxBuy, lastTs] = await Promise.all([
-            fetchMaxBuyableUsdt0(liveTranche.trancheId),
-            walletAddress
-              ? fetchUserLastBuyTimestamp(liveTranche.trancheId, walletAddress)
-              : Promise.resolve(0),
-          ]);
-          if (!cancelled) {
-            setLiveMaxBuyableUsd(maxBuy.formatted);
-            setLastBuyTimestampSec(lastTs);
-            setNowSec(Math.floor(Date.now() / 1000));
-            if (maxBuy.formatted > 0) {
-              setOrderUsdInput((prev) => {
-                const num = Number(prev);
-                const minAllowed = Math.min(5, Number(maxBuy.formatted.toFixed(2)));
-                if (!Number.isFinite(num) || num <= 0) {
-                  return String(
-                    Math.min(10, Number(maxBuy.formatted.toFixed(2)))
-                  );
-                }
-                if (num > maxBuy.formatted) {
-                  return String(Number(maxBuy.formatted.toFixed(2)));
-                }
-                if (num < minAllowed) {
-                  return String(minAllowed);
-                }
-                return prev;
-              });
-            }
-          }
-        } catch {
-          // Fall back to snapshot maxBuyableUsdt0
-        }
-      }
-
-      if (walletAddress) {
-        try {
-          const tranchesList = liveTranche
-            ? [
-                {
-                  trancheId: liveTranche.trancheId,
-                  slipToken: liveTranche.slipToken,
-                },
-              ]
-            : [];
-          const st = await fetchUserProtocolState(walletAddress, tranchesList);
-          if (!cancelled) setUserState(st);
-        } catch {
-          // Keep previous user state on transient RPC timeout
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [open, walletAddress, liveTranche]);
-
   // Live on-chain buy quote from SlipsVault.quoteBuySlips (direct USDT0 execution on Ink)
   useEffect(() => {
-    if (!open || !liveTranche || !hasVaultCapacity) return;
+    if (!open || !liveTrancheId || !hasVaultCapacity) return;
     if (!Number.isFinite(clampedOrderUsd) || clampedOrderUsd <= 0) return;
 
     let cancelled = false;
@@ -414,24 +576,24 @@ export function SlipsTradeDrawer({
       try {
         const usdt06 = parseUnits(clampedOrderUsd.toFixed(6), 6);
         const q = await quoteOnChainBuy(
-          liveTranche.trancheId,
+          liveTrancheId,
           usdt06,
-          walletAddress ?? "0x0000000000000000000000000000000000000000"
+          walletAddress ?? ZERO_ADDRESS
         );
         if (!cancelled) setOnChainBuyQuote(q);
       } catch {
-        if (!cancelled) setOnChainBuyQuote(null);
+        // Keep previous quote silently on transient RPC blip
       }
     };
     void run();
     return () => {
       cancelled = true;
     };
-  }, [open, liveTranche, hasVaultCapacity, clampedOrderUsd, walletAddress]);
+  }, [open, liveTrancheId, hasVaultCapacity, clampedOrderUsd, walletAddress]);
 
   // Live on-chain cash-out quote from SlipsVault.quoteCashOut
   useEffect(() => {
-    if (!open || !liveTranche || tab !== "manage") return;
+    if (!open || !liveTrancheId || tab !== "manage") return;
     const parsedNum = Number(cashOutInput);
     if (!Number.isFinite(parsedNum) || parsedNum <= 0) return;
 
@@ -440,25 +602,25 @@ export function SlipsTradeDrawer({
       try {
         const slips18 = parseUnits(parsedNum.toFixed(6), 18);
         const q = await quoteOnChainCashOut(
-          liveTranche.trancheId,
+          liveTrancheId,
           slips18,
-          walletAddress ?? "0x0000000000000000000000000000000000000000"
+          walletAddress ?? ZERO_ADDRESS
         );
         if (!cancelled) setOnChainCashOutQuote(q);
       } catch {
-        if (!cancelled) setOnChainCashOutQuote(null);
+        // Keep previous cash-out quote silently
       }
     };
     void run();
     return () => {
       cancelled = true;
     };
-  }, [open, liveTranche, tab, cashOutInput, walletAddress]);
+  }, [open, liveTrancheId, tab, cashOutInput, walletAddress]);
 
   if (!open) return null;
 
-  const userSlipBal = liveTranche
-    ? userState?.slipBalances[liveTranche.trancheId.toLowerCase()] ?? {
+  const userSlipBal = liveTrancheId
+    ? userState?.slipBalances[liveTrancheId.toLowerCase()] ?? {
         raw: BigInt(0),
         formatted: 0,
       }
@@ -536,7 +698,7 @@ export function SlipsTradeDrawer({
       });
 
       await Promise.all([refreshUserState(), refreshLiveTrancheGuards()]);
-      onTxConfirmed?.();
+      onTxConfirmed?.(true);
     } catch (err) {
       setTxError(formatWalletError(err));
     } finally {
@@ -569,7 +731,7 @@ export function SlipsTradeDrawer({
         approvalTxHash: res.approvalTxHash,
       });
       await Promise.all([refreshUserState(), refreshLiveTrancheGuards()]);
-      onTxConfirmed?.();
+      onTxConfirmed?.(true);
     } catch (err) {
       setTxError(formatWalletError(err));
     } finally {
@@ -618,7 +780,7 @@ export function SlipsTradeDrawer({
         });
       }
       await Promise.all([refreshUserState(), refreshLiveTrancheGuards()]);
-      onTxConfirmed?.();
+      onTxConfirmed?.(true);
     } catch (err) {
       setTxError(formatWalletError(err));
     } finally {
@@ -650,7 +812,7 @@ export function SlipsTradeDrawer({
         approvalTxHash: res.approvalTxHash,
       });
       await Promise.all([refreshUserState(), refreshLiveTrancheGuards()]);
-      onTxConfirmed?.();
+      onTxConfirmed?.(true);
     } catch (err) {
       setTxError(formatWalletError(err));
     } finally {
@@ -660,7 +822,45 @@ export function SlipsTradeDrawer({
   };
 
   const handleCreateTranche = async () => {
-    if (!quoteData) return;
+    if (duplicateOnChainTranche) {
+      setTxError(
+        `${duplicateOnChainTranche.symbol} is already live on-chain. Adjust Strike or Expiry before deploying.`
+      );
+      return;
+    }
+
+    const d = effectiveCreateDraft;
+    if (d.underlyingAddress.toLowerCase() === ZERO_ADDRESS) {
+      setTxError("Unsupported underlying token address.");
+      return;
+    }
+
+    const nowTs = Math.floor(Date.now() / 1000);
+    const strikeE8 = BigInt(d.strikeE8);
+    const expiry = BigInt(d.expiryTimestamp);
+    const maxPayoutPerShareE6 = BigInt(d.maxPayoutPerShareE6);
+    const initialMarkPriceE8 = BigInt(d.initialMarkPriceE8);
+    const initialSpotE8 = BigInt(d.initialSpotE8);
+    const maxSlipPriceE8 = (maxPayoutPerShareE6 * BigInt(100)) / BigInt(1000);
+
+    // Pre-flight exact SlipsFactory.sol invariants
+    if (expiry < BigInt(nowTs + 3_600)) {
+      setTxError("Expiry must be at least 1 hour in the future.");
+      return;
+    }
+    if (
+      strikeE8 <= BigInt(0) ||
+      maxPayoutPerShareE6 <= BigInt(0) ||
+      initialSpotE8 <= BigInt(0) ||
+      initialMarkPriceE8 <= BigInt(0) ||
+      initialMarkPriceE8 >= maxSlipPriceE8
+    ) {
+      setTxError(
+        "Invalid option parameters — verify strike price and expiry horizon."
+      );
+      return;
+    }
+
     setTxPending(true);
     setTxError(null);
     setTxSuccess(null);
@@ -670,24 +870,26 @@ export function SlipsTradeDrawer({
         setTxPending(false);
         return;
       }
-      const a = quoteData.calldataPreview.args;
-      setTxStep("Deploying new OptionSlipERC20 tranche via SlipsFactory…");
+      setTxStep(
+        `Deploying ${d.symbol} (${d.expiryLabel}) via SlipsFactory on Ink…`
+      );
       const res = await createOnChainTranche({
-        name: a.name,
-        symbol: a.symbol,
-        underlying: a.underlying,
-        isCall: a.isCall,
-        strikeE8: BigInt(a.strikeE8),
-        expiry: BigInt(a.expiry),
-        maxPayoutPerShareE6: BigInt(a.maxPayoutPerShareE6),
-        initialMarkPriceE8: BigInt(a.initialMarkPriceE8),
-        initialSpotE8: BigInt(a.initialSpotE8),
+        name: d.name,
+        symbol: d.symbol,
+        underlying: d.underlyingAddress,
+        isCall: d.isCall,
+        strikeE8,
+        expiry,
+        maxPayoutPerShareE6,
+        initialMarkPriceE8,
+        initialSpotE8,
       });
       setTxSuccess({
-        label: `Deployed ${a.symbol} on Ink Mainnet (57073)`,
+        label: `Deployed ${d.symbol} on Ink Mainnet (57073) — refreshing Tranche Board`,
         txHash: res.txHash,
       });
-      onTxConfirmed?.();
+      // Immediately force-refresh /api/markets?fresh=1 so the new tranche appears on the board
+      onTxConfirmed?.(true);
     } catch (err) {
       setTxError(formatWalletError(err));
     } finally {
@@ -703,6 +905,13 @@ export function SlipsTradeDrawer({
       : 0;
 
   const buyDisabled = txPending || !hasVaultCapacity;
+
+  const headerTitle =
+    tab === "create"
+      ? effectiveCreateDraft.symbol
+      : liveTranche
+        ? liveTranche.symbol
+        : effectiveCreateDraft.symbol;
 
   return (
     <div
@@ -720,12 +929,12 @@ export function SlipsTradeDrawer({
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#111318] bg-gradient-to-r from-[#9482FF] to-[#7BA8FF] text-[#FFFFFF]">
           <div>
             <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#FFFFFF]/90">
-              Live Execution · Ink Mainnet (57073)
+              {tab === "create" && !duplicateOnChainTranche
+                ? "Custom Mode B Deploy · Ink Mainnet (57073)"
+                : "Live Execution · Ink Mainnet (57073)"}
             </div>
             <h3 className="font-pixel text-[20px] leading-tight text-[#FFFFFF] mt-1 uppercase">
-              {liveTranche
-                ? liveTranche.symbol
-                : quoteData?.quote.slipTicker ?? "Slips Trade Desk"}
+              {headerTitle}
             </h3>
           </div>
           <button
@@ -771,18 +980,6 @@ export function SlipsTradeDrawer({
 
         {/* Scrollable body */}
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-          {loading && (
-            <div className="border border-[#111318] bg-[#FFFFFF] p-6 text-center font-mono text-[12px] text-[#525866]">
-              Syncing live Ink Mainnet (57073) quote &amp; vault reserves…
-            </div>
-          )}
-
-          {error && (
-            <div className="border border-[#D93838] bg-[#FCECEC] p-4 font-mono text-[12px] text-[#D93838]">
-              {error}
-            </div>
-          )}
-
           {/* Wallet Balance & Discount Telemetry Strip */}
           {walletAddress && userState && (
             <div className="border border-[#111318] bg-[#FFFFFF] px-3.5 py-2.5 grid grid-cols-3 gap-2 font-mono text-[11px]">
@@ -815,8 +1012,8 @@ export function SlipsTradeDrawer({
             </div>
           )}
 
-          {/* Live Tranche Header Card */}
-          {liveTranche && !loading && (
+          {/* Live Tranche Header Card (shown on tabs 1–3 when viewing a deployed tranche) */}
+          {liveTranche && tab !== "create" && (
             <div className="border border-[#111318] bg-[#FFFFFF]">
               <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[#111318] bg-[#111318] text-[#FFFFFF]">
                 <div className="flex items-center gap-2">
@@ -830,7 +1027,9 @@ export function SlipsTradeDrawer({
                         : "bg-[#9482FF] text-[#FFFFFF]"
                     }`}
                   >
-                    {liveTranche.vaultEnabled ? "CANONICAL LP" : "SELF-BACKED MINT"}
+                    {liveTranche.vaultEnabled
+                      ? "CANONICAL LP"
+                      : "SELF-BACKED MINT"}
                   </span>
                 </div>
                 <a
@@ -883,9 +1082,10 @@ export function SlipsTradeDrawer({
 
           {/* Live Open Position + PnL Strip (shown when user holds this tranche) */}
           {liveTranche &&
-            !loading &&
+            tab !== "create" &&
             walletAddress &&
-            (drawerPosition || userSlipBal.raw > BigInt(0)) && (() => {
+            (drawerPosition || userSlipBal.raw > BigInt(0)) &&
+            (() => {
               const pos = drawerPosition;
               const heldSlips = pos?.slipBalanceFormatted ?? userSlipBal.formatted;
               const liveSpot =
@@ -1047,7 +1247,7 @@ export function SlipsTradeDrawer({
           )}
 
           {/* TAB 1: MODE A — BUY SLIPS */}
-          {!loading && tab === "buy" && (
+          {tab === "buy" && (
             <div className="space-y-4">
               <div className="border border-[#111318] bg-[#FFFFFF] p-4 space-y-3.5">
                 {!liveTranche ? (
@@ -1055,8 +1255,11 @@ export function SlipsTradeDrawer({
                     <p className="text-[#525866]">
                       No deployed on-chain tranche matches{" "}
                       <strong className="text-[#111318]">
-                        {params.symbol} {params.side.toUpperCase()} $
-                        {params.strike}
+                        {effectiveCreateDraft.symbol} (
+                        {effectiveCreateDraft.underlyingSymbol}{" "}
+                        {effectiveCreateDraft.side.toUpperCase()} $
+                        {effectiveCreateDraft.strikePriceUsd} ·{" "}
+                        {effectiveCreateDraft.expiryLabel})
                       </strong>{" "}
                       yet. Deploy it permissionlessly as a Self-Backed Mint
                       (Mode B) strike on Ink Mainnet (57073) to earn 25% of
@@ -1067,7 +1270,7 @@ export function SlipsTradeDrawer({
                       onClick={() => setTab("create")}
                       className="w-full py-2.5 bg-[#B8F83B] border border-[#111318] font-semibold uppercase text-[#111318] cursor-pointer"
                     >
-                      Go to Create Tranche →
+                      Deploy {effectiveCreateDraft.symbol} on 4. Create →
                     </button>
                   </div>
                 ) : (
@@ -1092,7 +1295,10 @@ export function SlipsTradeDrawer({
                     {!isVaultEnabled ? (
                       <div className="border border-[#7C69FF] bg-[#F5F3FF] p-3.5 space-y-2 font-mono text-[11.5px]">
                         <div className="flex items-center gap-1.5 font-semibold text-[#7C69FF] uppercase">
-                          <ShieldAlert className="w-4 h-4 shrink-0" strokeWidth={2} />
+                          <ShieldAlert
+                            className="w-4 h-4 shrink-0"
+                            strokeWidth={2}
+                          />
                           <span>Self-Backed Custom Strike (Mode B Only)</span>
                         </div>
                         <p className="text-[#525866] leading-relaxed">
@@ -1109,7 +1315,8 @@ export function SlipsTradeDrawer({
                           Switch to Mint (Mode B) →
                         </button>
                       </div>
-                    ) : vaultBackingUsdt0 === 0 || effectiveMaxBuyableUsd === 0 ? (
+                    ) : vaultBackingUsdt0 === 0 ||
+                      effectiveMaxBuyableUsd === 0 ? (
                       <div className="border-2 border-[#111318] bg-[#FFFBEB] p-3.5 space-y-2.5 font-mono text-[11.5px]">
                         <div className="flex items-center gap-1.5 font-semibold text-[#111318] uppercase">
                           <ShieldAlert
@@ -1214,13 +1421,11 @@ export function SlipsTradeDrawer({
                         />
                         <div className="flex justify-between font-mono text-[9.5px] text-[#525866] mt-1">
                           <span>${sliderMinUsd.toFixed(0)}</span>
-                          <span>
-                            Max ${sliderMaxUsd.toFixed(2)}
-                          </span>
+                          <span>Max ${sliderMaxUsd.toFixed(2)}</span>
                         </div>
                       </div>
 
-                      {/* Direct Numeric USD Input + Live ETH Auto-Conversion */}
+                      {/* Direct Numeric USD Input */}
                       <div className="flex items-center gap-2">
                         <div className="relative flex-1">
                           <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono text-[13px] font-semibold text-[#525866]">
@@ -1321,7 +1526,10 @@ export function SlipsTradeDrawer({
                         onClick={() => void handleWatchToken()}
                         className="inline-flex items-center gap-1 text-[#7C69FF] hover:text-[#111318] font-semibold cursor-pointer"
                       >
-                        <PlusCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        <PlusCircle
+                          className="w-3.5 h-3.5"
+                          strokeWidth={1.75}
+                        />
                         Add {liveTranche.symbol} to Wallet
                       </button>
                       <Link
@@ -1375,12 +1583,25 @@ export function SlipsTradeDrawer({
           )}
 
           {/* TAB 2: MODE B — SELF-BACKED MINT (100% ISOLATED COLLATERAL) */}
-          {!loading && tab === "write" && (
+          {tab === "write" && (
             <div className="border border-[#111318] bg-[#FFFFFF] p-4 space-y-3.5">
               {!liveTranche ? (
-                <div className="font-mono text-[12px] text-[#525866]">
-                  Deploy this tranche on the Create tab first before minting
-                  self-backed slips.
+                <div className="space-y-3 font-mono text-[12px] text-[#525866]">
+                  <p>
+                    Deploy{" "}
+                    <strong className="text-[#111318]">
+                      {effectiveCreateDraft.symbol}
+                    </strong>{" "}
+                    on the <strong>4. Create</strong> tab first before minting
+                    self-backed slips.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setTab("create")}
+                    className="w-full py-2.5 bg-[#B8F83B] border border-[#111318] font-semibold uppercase text-[#111318] cursor-pointer"
+                  >
+                    Go to 4. Create →
+                  </button>
                 </div>
               ) : (
                 <>
@@ -1450,7 +1671,7 @@ export function SlipsTradeDrawer({
           )}
 
           {/* TAB 3: MODE C — EXIT / EXERCISE / LP LIQUIDITY */}
-          {!loading && tab === "manage" && (
+          {tab === "manage" && (
             <div className="space-y-4">
               {liveTranche && (
                 <div className="border border-[#111318] bg-[#FFFFFF] p-4 space-y-3">
@@ -1523,34 +1744,34 @@ export function SlipsTradeDrawer({
                   {onChainCashOutQuote &&
                     !liveTranche.settled &&
                     Number(cashOutInput) > 0 && (
-                    <div className="border border-[#111318] bg-[#F2F3F5] p-2.5 space-y-1 font-mono text-[11px]">
-                      <div className="flex justify-between">
-                        <span className="text-[#525866]">Net USDT0 Out</span>
-                        <span className="font-semibold text-[#0E9F6E]">
-                          $
-                          {Number(
-                            formatUnits(onChainCashOutQuote.usdt0Out, 6)
-                          ).toFixed(4)}{" "}
-                          USDT0
-                        </span>
+                      <div className="border border-[#111318] bg-[#F2F3F5] p-2.5 space-y-1 font-mono text-[11px]">
+                        <div className="flex justify-between">
+                          <span className="text-[#525866]">Net USDT0 Out</span>
+                          <span className="font-semibold text-[#0E9F6E]">
+                            $
+                            {Number(
+                              formatUnits(onChainCashOutQuote.usdt0Out, 6)
+                            ).toFixed(4)}{" "}
+                            USDT0
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-[#525866]">
+                            Spread ({cashOutSpreadPct.toFixed(1)}%) + Fee
+                          </span>
+                          <span className="text-[#111318]">
+                            $
+                            {Number(
+                              formatUnits(
+                                onChainCashOutQuote.spreadUsdt0 +
+                                  onChainCashOutQuote.feeUsdt0,
+                                6
+                              )
+                            ).toFixed(4)}
+                          </span>
+                        </div>
                       </div>
-                      <div className="flex justify-between">
-                        <span className="text-[#525866]">
-                          Spread ({cashOutSpreadPct.toFixed(1)}%) + Fee
-                        </span>
-                        <span className="text-[#111318]">
-                          $
-                          {Number(
-                            formatUnits(
-                              onChainCashOutQuote.spreadUsdt0 +
-                                onChainCashOutQuote.feeUsdt0,
-                              6
-                            )
-                          ).toFixed(4)}
-                        </span>
-                      </div>
-                    </div>
-                  )}
+                    )}
 
                   <button
                     type="button"
@@ -1608,9 +1829,69 @@ export function SlipsTradeDrawer({
           )}
 
           {/* TAB 4: PERMISSIONLESS CREATE TRANCHE & CALLDATA */}
-          {!loading && tab === "create" && quoteData && (
+          {tab === "create" && (
             <div className="space-y-4">
-              <div className="border border-[#111318] bg-[#FFFFFF] p-4 space-y-3">
+              {/* Duplicate Detection Banner if exact strike & expiry is already live on-chain */}
+              {duplicateOnChainTranche && (
+                <div className="border-2 border-[#111318] bg-[#FFFBEB] p-3.5 space-y-2.5 font-mono text-[11.5px]">
+                  <div className="flex items-center gap-1.5 font-semibold text-[#111318] uppercase">
+                    <ShieldAlert
+                      className="w-4 h-4 text-[#D93838] shrink-0"
+                      strokeWidth={2}
+                    />
+                    <span>
+                      Already Live On-Chain ({duplicateOnChainTranche.symbol})
+                    </span>
+                  </div>
+                  <p className="text-[#525866] leading-relaxed">
+                    This exact strike (${duplicateOnChainTranche.strikeUsd}) and
+                    expiry ({duplicateOnChainTranche.expiryLabel}) is already
+                    deployed on Ink Mainnet (57073). Adjust the strike or expiry
+                    below to deploy a new custom strike, or trade the existing
+                    tranche directly.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const bumped = roundStrikeClean(
+                          duplicateOnChainTranche.strikeUsd *
+                            (createSide === "call" ? 1.05 : 0.95)
+                        );
+                        setCreateStrikeInput(String(bumped));
+                      }}
+                      className="px-2.5 py-1 bg-[#B8F83B] border border-[#111318] text-[#111318] font-semibold uppercase text-[10px] cursor-pointer"
+                    >
+                      Adjust Strike ({createSide === "call" ? "+5%" : "-5%"})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextDays = createExpiryDays === 90 ? 60 : 90;
+                        setCreatePinnedExpiryTs(null);
+                        setCreateExpiryDays(nextDays);
+                      }}
+                      className="px-2.5 py-1 bg-[#FFFFFF] border border-[#111318] text-[#111318] font-semibold uppercase text-[10px] cursor-pointer"
+                    >
+                      Switch to {createExpiryDays === 90 ? "60D" : "90D"} Expiry
+                    </button>
+                    {liveTranche && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setTab(liveTranche.vaultEnabled ? "buy" : "write")
+                        }
+                        className="px-2.5 py-1 bg-[#111318] text-[#B8F83B] font-semibold uppercase text-[10px] cursor-pointer"
+                      >
+                        Go to{" "}
+                        {liveTranche.vaultEnabled ? "1. Buy" : "2. Mint"} →
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="border border-[#111318] bg-[#FFFFFF] p-4 space-y-3.5">
                 <div>
                   <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-[#9482FF] text-[#FFFFFF] font-mono text-[10px] font-semibold uppercase mb-1.5">
                     Self-Backed Mint (Mode B · Earn 25% USDT0 Fees)
@@ -1618,7 +1899,7 @@ export function SlipsTradeDrawer({
                   <p className="text-[12px] text-[#525866] leading-relaxed">
                     Deploy{" "}
                     <strong className="text-[#111318]">
-                      {quoteData.calldataPreview.args.symbol}
+                      {effectiveCreateDraft.symbol}
                     </strong>{" "}
                     permissionlessly through{" "}
                     <code className="font-mono text-[11px] text-[#111318]">
@@ -1629,56 +1910,163 @@ export function SlipsTradeDrawer({
                       self-backed (isolated collateral)
                     </strong>{" "}
                     and never draw from the shared canonical LP vault. The
-                    deploying wallet earns 25% of all USDT0 protocol fees on this
-                    strike.
+                    deploying wallet earns 25% of all USDT0 protocol fees on
+                    this strike.
                   </p>
                 </div>
 
-                <div className="border border-[#111318] bg-[#F2F3F5] p-3 font-mono text-[11px] space-y-1 text-[#525866]">
+                {/* Inline Strike, Side & Expiry Horizon Controls */}
+                <div className="border border-[#111318] bg-[#F2F3F5] p-3 space-y-2.5">
+                  <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.08em] text-[#525866] font-semibold">
+                    <span>
+                      Custom Strike Spec ({effectiveCreateDraft.underlyingSymbol})
+                    </span>
+                    <span className="text-[#111318]">
+                      Spot ${effectiveCreateDraft.spotPriceUsd.toFixed(2)}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {/* Side Toggle */}
+                    <div className="grid grid-cols-2 border border-[#111318] bg-[#FFFFFF] font-mono text-[10.5px] font-semibold uppercase">
+                      <button
+                        type="button"
+                        onClick={() => setCreateSide("call")}
+                        className={`py-2 cursor-pointer ${
+                          createSide === "call"
+                            ? "bg-[#0E9F6E] text-[#FFFFFF]"
+                            : "text-[#525866]"
+                        }`}
+                      >
+                        Call
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCreateSide("put")}
+                        className={`py-2 border-l border-[#111318] cursor-pointer ${
+                          createSide === "put"
+                            ? "bg-[#D93838] text-[#FFFFFF]"
+                            : "text-[#525866]"
+                        }`}
+                      >
+                        Put
+                      </button>
+                    </div>
+
+                    {/* Strike Input */}
+                    <div className="relative">
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 font-mono text-[12px] text-[#525866]">
+                        $
+                      </span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0.5"
+                        aria-label="Custom strike price in USD"
+                        value={createStrikeInput}
+                        onChange={(e) => setCreateStrikeInput(e.target.value)}
+                        className="w-full h-full min-h-[36px] pl-6 pr-2.5 border border-[#111318] bg-[#FFFFFF] font-mono text-[12.5px] font-semibold text-[#111318] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Expiry Horizon Selector */}
+                  <div className="grid grid-cols-5 gap-1">
+                    {CREATE_EXPIRY_OPTIONS.map((days) => {
+                      const targetTs = resolveExpiryTimestamp(days);
+                      const isSelected =
+                        createPinnedExpiryTs === null &&
+                        createExpiryDays === days;
+                      return (
+                        <button
+                          key={days}
+                          type="button"
+                          onClick={() => {
+                            setCreatePinnedExpiryTs(null);
+                            setCreateExpiryDays(days);
+                          }}
+                          className={`py-1 px-1 border border-[#111318] font-mono text-center cursor-pointer transition-colors ${
+                            isSelected
+                              ? "bg-[#9482FF] text-[#FFFFFF]"
+                              : "bg-[#FFFFFF] hover:bg-[#B8F83B] text-[#111318]"
+                          }`}
+                        >
+                          <div className="text-[10.5px] font-semibold leading-tight">
+                            {days}D
+                          </div>
+                          <div
+                            className={`text-[8.5px] leading-tight ${
+                              isSelected ? "text-[#FFFFFF]/90" : "text-[#525866]"
+                            }`}
+                          >
+                            {formatExpiryShort(targetTs)}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Exact On-Chain Parameters Summary */}
+                <div className="border border-[#111318] bg-[#F2F3F5] p-3 font-mono text-[11px] space-y-1.5 text-[#525866]">
                   <div className="flex justify-between gap-2">
-                    <span>symbol:</span>
-                    <span className="text-[#111318] font-semibold">
-                      {quoteData.calldataPreview.args.symbol}
+                    <span>symbol / name:</span>
+                    <span className="text-[#111318] font-semibold text-right">
+                      {effectiveCreateDraft.symbol} ({effectiveCreateDraft.name})
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span>underlying:</span>
                     <span className="text-[#111318] font-semibold truncate">
-                      {quoteData.calldataPreview.args.underlying}
+                      {truncateAddress(effectiveCreateDraft.underlyingAddress)}
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span>strikeE8 / expiry:</span>
+                    <span>strikeE8:</span>
                     <span className="text-[#111318] font-semibold">
-                      {quoteData.calldataPreview.args.strikeE8} /{" "}
-                      {quoteData.calldataPreview.args.expiry}
+                      ${effectiveCreateDraft.strikePriceUsd.toFixed(2)} (
+                      {effectiveCreateDraft.strikeE8})
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span>expiry:</span>
+                    <span className="text-[#111318] font-semibold">
+                      {effectiveCreateDraft.expiryLabel} (
+                      {effectiveCreateDraft.expiryTimestamp})
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span>maxPayoutPerShareE6:</span>
                     <span className="text-[#111318] font-semibold">
-                      {quoteData.calldataPreview.args.maxPayoutPerShareE6}
+                      ${effectiveCreateDraft.maxPayoutPerShareUsdt0.toFixed(2)}{" "}
+                      USDT0 ({effectiveCreateDraft.maxPayoutPerShareE6})
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span>initialMarkPriceE8:</span>
-                    <span className="text-[#111318] font-semibold">
-                      {quoteData.calldataPreview.args.initialMarkPriceE8}
+                    <span className="text-[#0E9F6E] font-semibold">
+                      $
+                      {effectiveCreateDraft.initialMarkPricePerSlipUsd.toFixed(
+                        6
+                      )}{" "}
+                      ({effectiveCreateDraft.initialMarkPriceE8})
                     </span>
                   </div>
                 </div>
 
                 <button
                   type="button"
-                  disabled={txPending}
+                  disabled={txPending || Boolean(duplicateOnChainTranche)}
                   onClick={() => void handleCreateTranche()}
-                  className="w-full py-3 px-4 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-50 border border-[#111318] font-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[#111318] cursor-pointer"
+                  className="w-full py-3 px-4 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-45 disabled:cursor-not-allowed border border-[#111318] font-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[#111318] cursor-pointer"
                 >
                   {txPending
-                    ? "Deploying OptionSlipERC20 on Ink…"
-                    : walletAddress
-                      ? `Deploy ${quoteData.calldataPreview.args.symbol} (Mode B)`
-                      : "Connect Ink Wallet & Deploy Strike"}
+                    ? `Deploying ${effectiveCreateDraft.symbol} on Ink…`
+                    : duplicateOnChainTranche
+                      ? `${duplicateOnChainTranche.symbol} Already Deployed`
+                      : walletAddress
+                        ? `Deploy ${effectiveCreateDraft.symbol} on Ink`
+                        : `Connect Ink Wallet & Deploy ${effectiveCreateDraft.symbol}`}
                 </button>
               </div>
 
@@ -1690,14 +2078,14 @@ export function SlipsTradeDrawer({
                 <p className="text-[11.5px] text-[#525866] leading-relaxed">
                   Custom strikes do not auto-create a Uniswap USDT0 pool. After
                   deploying, mint slips on the{" "}
-                  <strong className="text-[#111318]">2. Mint (Mode B)</strong> tab
-                  using isolated USDT0 collateral — then transfer them, sell
+                  <strong className="text-[#111318]">2. Mint (Mode B)</strong>{" "}
+                  tab using isolated USDT0 collateral — then transfer them, sell
                   peer-to-peer, or list{" "}
                   <strong className="text-[#111318]">
                     single-sided slip asks
                   </strong>{" "}
-                  on Uniswap V3 for secondary DEX liquidity without risking USDT0
-                  LP.
+                  on Uniswap V3 for secondary DEX liquidity without risking
+                  USDT0 LP.
                 </p>
               </div>
 
@@ -1716,7 +2104,7 @@ export function SlipsTradeDrawer({
                   <button
                     type="button"
                     onClick={() =>
-                      void handleCopyCalldata(quoteData.calldataPreview.calldata)
+                      void handleCopyCalldata(effectiveCreateDraft.calldata)
                     }
                     className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#111318] bg-[#FFFFFF] hover:bg-[#B8F83B] font-mono text-[10.5px] font-semibold text-[#111318] cursor-pointer"
                   >
@@ -1738,7 +2126,7 @@ export function SlipsTradeDrawer({
                 </div>
                 <div className="p-3 bg-[#111318] text-[#B8F83B]">
                   <pre className="font-mono text-[10px] leading-relaxed break-all whitespace-pre-wrap select-all">
-                    {quoteData.calldataPreview.calldata}
+                    {effectiveCreateDraft.calldata}
                   </pre>
                 </div>
               </div>

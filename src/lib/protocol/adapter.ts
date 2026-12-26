@@ -18,6 +18,9 @@ import {
 } from "@/lib/contracts/abis";
 import {
   formatExpiryShort,
+  formatSlipTicker,
+  formatTrancheName,
+  isSameTrancheWindow,
   priceOptionSlip,
   resolveExpiryTimestamp,
 } from "@/lib/pricing/blackScholes";
@@ -954,9 +957,9 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
     return vaultSnapshot;
   },
 
-  async getMarkets(): Promise<MarketsPayload> {
+  async getMarkets(opts?: { forceRefresh?: boolean }): Promise<MarketsPayload> {
     const now = Date.now();
-    if (marketsCache && marketsCache.expiresAt > now) {
+    if (!opts?.forceRefresh && marketsCache && marketsCache.expiresAt > now) {
       return marketsCache.value;
     }
 
@@ -1030,25 +1033,47 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
       });
 
     const isCall = spec.side === "call";
-    const strikeRounded = Math.round(spec.strike);
-    const shortSymbol = `${isCall ? "c" : "p"}${spec.symbol}-${strikeRounded}${
-      isCall ? "C" : "P"
-    }`;
-    const name = `Slips ${spec.symbol} ${strikeRounded}${isCall ? "C" : "P"} ${spec.expiryDays}D`;
-    const strikeE8 = BigInt(Math.round(spec.strike * 1e8));
-    const expiry = BigInt(spec.expiryTimestamp);
+    const nowSec = Math.floor(Date.now() / 1000);
+    // SlipsFactory requires expiry >= block.timestamp + 1 hours (3600s)
+    const safeExpirySec =
+      spec.expiryTimestamp >= nowSec + 3_900
+        ? Math.floor(spec.expiryTimestamp)
+        : resolveExpiryTimestamp(Math.max(1, spec.expiryDays));
+    const shortSymbol = formatSlipTicker(
+      spec.symbol,
+      spec.side,
+      spec.strike,
+      safeExpirySec
+    );
+    const name = formatTrancheName(
+      spec.symbol,
+      spec.side,
+      spec.strike,
+      safeExpirySec
+    );
+    const strikeE8 = BigInt(Math.max(1, Math.round(spec.strike * 1e8)));
+    const expiry = BigInt(safeExpirySec);
     const maxPayoutUsd = Math.max(
+      1,
       defaultMaxPayoutUsd(spec.spotUsd, spec.strike, isCall),
       Math.ceil(computedQuote.pricePerSlip * 1000 * 1.5)
     );
     const maxPayoutPerShareE6 = BigInt(Math.round(maxPayoutUsd * 1e6));
+    // SlipsFactory: uint256 maxSlipPriceE8 = (maxPayoutPerShareE6 * 100) / 1_000;
+    // require(initialMarkPriceE8 > 0 && initialMarkPriceE8 < maxSlipPriceE8)
+    const maxSlipPriceE8 = (maxPayoutPerShareE6 * BigInt(100)) / BigInt(1000);
     const maxAllowedMarkE8 =
-      (maxPayoutPerShareE6 * BigInt(100)) / BigInt(1000) - BigInt(1);
+      maxSlipPriceE8 > BigInt(1) ? maxSlipPriceE8 - BigInt(1) : BigInt(1);
+    const cap95E8 = (maxSlipPriceE8 * BigInt(95)) / BigInt(100);
+    const upperBoundE8 =
+      cap95E8 >= BigInt(1) && cap95E8 < maxSlipPriceE8
+        ? cap95E8
+        : maxAllowedMarkE8;
     const rawMarkE8 = BigInt(
-      Math.max(100, Math.round(computedQuote.pricePerSlip * 1e8))
+      Math.max(20_000, Math.round(computedQuote.pricePerSlip * 1e8))
     );
     const initialMarkPriceE8 =
-      rawMarkE8 >= maxAllowedMarkE8 ? maxAllowedMarkE8 : rawMarkE8;
+      rawMarkE8 > upperBoundE8 ? upperBoundE8 : rawMarkE8;
     const initialSpotE8 = BigInt(Math.max(1, Math.round(spec.spotUsd * 1e8)));
 
     const calldata = encodeFunctionData({
@@ -1154,6 +1179,8 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
     let market: UnderlyingMarket | null = null;
     let matchingOnChainTranche: OnChainTranche | null = null;
     let resolvedSpot = input.spotUsd;
+    const targetExpiryTimestamp =
+      input.expiryTimestamp ?? resolveExpiryTimestamp(input.expiryDays);
 
     try {
       const marketsData = await this.getMarkets();
@@ -1162,19 +1189,15 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
           (m) => m.symbol.toUpperCase() === cleanSymbol
         ) ?? null;
 
+      // Match ONLY when ALL FOUR align: underlying, side, strike ($0.01 tol), AND expiry (+/- 18h)
       matchingOnChainTranche =
         marketsData.onChainTranches.find(
           (t) =>
             t.underlyingSymbol.toUpperCase() === cleanSymbol &&
             t.side === input.side &&
-            Math.abs(t.strikeUsd - input.strike) < 0.01
-        ) ??
-        marketsData.onChainTranches.find(
-          (t) =>
-            t.underlyingSymbol.toUpperCase() === cleanSymbol &&
-            t.side === input.side
-        ) ??
-        null;
+            Math.abs(t.strikeUsd - input.strike) < 0.01 &&
+            isSameTrancheWindow(t.expiryTimestamp, targetExpiryTimestamp)
+        ) ?? null;
 
       if (resolvedSpot === undefined && market) {
         resolvedSpot = market.priceUsd;
@@ -1200,11 +1223,9 @@ export const slipsProtocolAdapter: ProtocolAdapter = {
 
     const underlyingAddress: `0x${string}` =
       market?.address ?? matchingOnChainTranche?.underlying ?? ZERO_ADDRESS;
-    const expiryTimestamp =
-      matchingOnChainTranche &&
-      Math.abs(matchingOnChainTranche.strikeUsd - input.strike) < 0.01
-        ? matchingOnChainTranche.expiryTimestamp
-        : resolveExpiryTimestamp(input.expiryDays);
+    const expiryTimestamp = matchingOnChainTranche
+      ? matchingOnChainTranche.expiryTimestamp
+      : targetExpiryTimestamp;
 
     const spec: OptionTrancheSpec = {
       symbol: cleanSymbol,

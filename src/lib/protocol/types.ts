@@ -265,9 +265,33 @@ export interface QuoteResponse {
   generatedAt: string;
 }
 
+export interface CustomTrancheDraft {
+  name: string;
+  symbol: string;
+  underlyingSymbol: string;
+  underlyingAddress: `0x${string}`;
+  side: OptionSide;
+  isCall: boolean;
+  strikePriceUsd: number;
+  strikeE8: string;
+  expiryDays: number;
+  expiryTimestamp: number;
+  expiryLabel: string;
+  maxPayoutPerShareUsdt0: number;
+  maxPayoutPerShareE6: string;
+  initialMarkPricePerSlipUsd: number;
+  initialMarkPriceE8: string;
+  spotPriceUsd: number;
+  initialSpotE8: string;
+  ivPct: number;
+  shares: number;
+  calldata: `0x${string}`;
+  isDeployed: false;
+}
+
 export interface ProtocolAdapter {
   getChainStatus(): Promise<ChainStatus>;
-  getMarkets(): Promise<MarketsPayload>;
+  getMarkets(opts?: { forceRefresh?: boolean }): Promise<MarketsPayload>;
   getVaultSnapshot(): Promise<VaultProtocolSnapshot | null>;
   buildQuote(input: {
     symbol: string;
@@ -275,6 +299,7 @@ export interface ProtocolAdapter {
     side: OptionSide;
     strike: number;
     expiryDays: number;
+    expiryTimestamp?: number;
     ivPct: number;
     shares: number;
   }): Promise<QuoteResponse>;

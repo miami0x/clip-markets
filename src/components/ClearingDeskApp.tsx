@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -18,12 +18,17 @@ import {
 } from "@/lib/pricing/blackScholes";
 import type {
   ChainStatus,
+  CustomTrancheDraft,
   MarketsPayload,
   OnChainTranche,
   OptionSide,
   ReferenceTranche,
   UnderlyingMarket,
 } from "@/lib/protocol/types";
+import {
+  buildCustomTrancheDraft,
+  findMatchingOnChainTranche,
+} from "@/lib/protocol/customDraft";
 import {
   connectInkWallet,
   disconnectInkWallet,
@@ -140,6 +145,9 @@ export function ClearingDeskApp({
   const [expiryDays, setExpiryDays] = useState<number>(
     defaultTranche?.expiryDays ?? 30
   );
+  const [pinnedExpiryTimestamp, setPinnedExpiryTimestamp] = useState<
+    number | null
+  >(defaultTranche?.isLiveOnChain ? defaultTranche.expiryTimestamp : null);
   const [ivPct, setIvPct] = useState<number>(
     defaultTranche?.ivPct ??
       (defaultMarket ? DEFAULT_IV[defaultMarket.symbol] ?? 55 : 58)
@@ -156,6 +164,10 @@ export function ClearingDeskApp({
   const [drawerInitialTab, setDrawerInitialTab] = useState<
     TradeTab | undefined
   >(undefined);
+  const [drawerCustomDraft, setDrawerCustomDraft] =
+    useState<CustomTrancheDraft | null>(null);
+  const [drawerTrancheId, setDrawerTrancheId] = useState<string | null>(null);
+  const hasSeededMarketRef = useRef<boolean>(markets.length > 0);
   const [walletAddress, setWalletAddress] = useState<`0x${string}` | null>(null);
   const [walletName, setWalletName] = useState<string | null>(null);
   const [walletConnecting, setWalletConnecting] = useState(false);
@@ -185,37 +197,67 @@ export function ClearingDeskApp({
     return 1;
   }, [sharesInput]);
 
+  const selectedExpiryTimestamp = useMemo(() => {
+    if (pinnedExpiryTimestamp !== null) return pinnedExpiryTimestamp;
+    return resolveExpiryTimestamp(expiryDays, anchorNowMs);
+  }, [pinnedExpiryTimestamp, expiryDays, anchorNowMs]);
+
+  // Match an existing deployed on-chain tranche ONLY when ALL FOUR align:
+  // 1) underlying symbol, 2) call vs put, 3) strike ($0.01 tol), 4) expiry (+/- 18h)
   const matchedOnChainTranche: OnChainTranche | null = useMemo(() => {
-    if (activeTrancheId) {
-      const byId = onChainTranches.find(
-        (t) => t.trancheId.toLowerCase() === activeTrancheId.toLowerCase()
-      );
-      if (byId) return byId;
-    }
-    return (
-      onChainTranches.find(
-        (t) =>
-          t.underlyingSymbol === selectedSymbol &&
-          t.side === side &&
-          Math.abs(t.strikeUsd - parsedStrike) < 0.01
-      ) ?? null
-    );
-  }, [activeTrancheId, onChainTranches, selectedSymbol, side, parsedStrike]);
+    return findMatchingOnChainTranche(onChainTranches, {
+      symbol: selectedSymbol,
+      side,
+      strikeUsd: parsedStrike,
+      expiryTimestamp: selectedExpiryTimestamp,
+    });
+  }, [
+    onChainTranches,
+    selectedSymbol,
+    side,
+    parsedStrike,
+    selectedExpiryTimestamp,
+  ]);
+
+  const effectiveExpiryTimestamp = matchedOnChainTranche
+    ? matchedOnChainTranche.expiryTimestamp
+    : selectedExpiryTimestamp;
 
   const liveQuote = useMemo(() => {
     if (!activeMarket) return null;
-    const expiryTimestamp = matchedOnChainTranche
-      ? matchedOnChainTranche.expiryTimestamp
-      : resolveExpiryTimestamp(expiryDays, anchorNowMs);
     return priceOptionSlip({
       symbol: activeMarket.symbol,
       spotUsd: activeMarket.priceUsd,
       side,
       strike: parsedStrike,
       expiryDays,
-      expiryTimestamp,
+      expiryTimestamp: effectiveExpiryTimestamp,
       ivPct,
       shares: parsedShares,
+    });
+  }, [
+    activeMarket,
+    side,
+    parsedStrike,
+    expiryDays,
+    effectiveExpiryTimestamp,
+    ivPct,
+    parsedShares,
+  ]);
+
+  const currentCustomDraft: CustomTrancheDraft | null = useMemo(() => {
+    if (!activeMarket || matchedOnChainTranche) return null;
+    return buildCustomTrancheDraft({
+      symbol: activeMarket.symbol,
+      underlyingAddress: activeMarket.address,
+      spotUsd: activeMarket.priceUsd,
+      side,
+      strikeUsd: parsedStrike,
+      expiryDays,
+      expiryTimestamp: selectedExpiryTimestamp,
+      ivPct,
+      shares: parsedShares,
+      nowMs: anchorNowMs,
     });
   }, [
     activeMarket,
@@ -223,6 +265,7 @@ export function ClearingDeskApp({
     side,
     parsedStrike,
     expiryDays,
+    selectedExpiryTimestamp,
     ivPct,
     parsedShares,
     anchorNowMs,
@@ -234,12 +277,15 @@ export function ClearingDeskApp({
   }, [referenceTranches, trancheFilter]);
 
   const refreshLiveTelemetry = useCallback(
-    async (showSpinner = false) => {
+    async (showSpinner = false, forceFresh = false) => {
       if (showSpinner) setRefreshing(true);
       try {
+        const marketsUrl = forceFresh
+          ? `/api/markets?fresh=1&t=${Date.now()}`
+          : "/api/markets";
         const [statusRes, marketsRes] = await Promise.all([
           fetch("/api/chain-status", { cache: "no-store" }),
-          fetch("/api/markets", { cache: "no-store" }),
+          fetch(marketsUrl, { cache: "no-store" }),
         ]);
 
         if (statusRes.ok) {
@@ -254,7 +300,10 @@ export function ClearingDeskApp({
           const m = (await marketsRes.json()) as MarketsPayload;
           setMarketsData(m);
           setMarketsError(null);
-          if (m.markets.length > 0 && !activeMarket) {
+          // Seed initial selection ONLY once if SSR loaded with empty markets —
+          // NEVER reset user-selected ticket inputs during periodic background polls.
+          if (m.markets.length > 0 && !hasSeededMarketRef.current) {
+            hasSeededMarketRef.current = true;
             const picked =
               (initialSymbol
                 ? m.markets.find((x) => x.symbol === initialSymbol)
@@ -272,7 +321,7 @@ export function ClearingDeskApp({
         if (showSpinner) setRefreshing(false);
       }
     },
-    [activeMarket, initialSymbol]
+    [initialSymbol]
   );
 
   useEffect(() => {
@@ -333,9 +382,11 @@ export function ClearingDeskApp({
       setActiveTrancheId(liveMatch.trancheId);
       setStrikeInput(String(liveMatch.strikeUsd));
       setExpiryDays(liveMatch.expiryDays);
+      setPinnedExpiryTimestamp(liveMatch.expiryTimestamp);
       setIvPct(liveMatch.ivPct);
     } else {
       setActiveTrancheId(null);
+      setPinnedExpiryTimestamp(null);
       if (found) {
         const mult = nextSide === "call" ? 1.05 : 0.95;
         setStrikeInput(String(roundStrikeClean(found.priceUsd * mult)));
@@ -353,20 +404,29 @@ export function ClearingDeskApp({
     setSide(tranche.side);
     setStrikeInput(String(tranche.strike));
     setExpiryDays(tranche.expiryDays);
+    setPinnedExpiryTimestamp(
+      tranche.isLiveOnChain ? tranche.expiryTimestamp : null
+    );
     setIvPct(tranche.ivPct);
     setSharesInput(String(tranche.shares));
   };
 
   const handleSideToggle = (nextSide: OptionSide) => {
     setSide(nextSide);
+    const targetExp = resolveExpiryTimestamp(expiryDays, anchorNowMs);
     const liveMatch = onChainTranches.find(
-      (t) => t.underlyingSymbol === selectedSymbol && t.side === nextSide
+      (t) =>
+        t.underlyingSymbol === selectedSymbol &&
+        t.side === nextSide &&
+        Math.abs(t.expiryTimestamp - targetExp) <= 18 * 3600
     );
     if (liveMatch) {
       setActiveTrancheId(liveMatch.trancheId);
       setStrikeInput(String(liveMatch.strikeUsd));
+      setPinnedExpiryTimestamp(liveMatch.expiryTimestamp);
     } else {
       setActiveTrancheId(null);
+      setPinnedExpiryTimestamp(null);
       if (activeMarket) {
         const mult = nextSide === "call" ? 1.05 : 0.95;
         setStrikeInput(String(roundStrikeClean(activeMarket.priceUsd * mult)));
@@ -483,9 +543,102 @@ export function ClearingDeskApp({
     setSide(t.side);
     setStrikeInput(String(t.strikeUsd));
     setExpiryDays(Math.max(1, t.expiryDays));
+    setPinnedExpiryTimestamp(t.expiryTimestamp);
+    setDrawerCustomDraft(null);
+    setDrawerTrancheId(t.trancheId);
     setDrawerInitialTab("manage");
     setDrawerOpen(true);
   };
+
+  const handleOpenFromTicket = () => {
+    if (!activeMarket || !liveQuote) return;
+    if (matchedOnChainTranche) {
+      setDrawerCustomDraft(null);
+      setDrawerTrancheId(matchedOnChainTranche.trancheId);
+      setDrawerInitialTab(
+        matchedOnChainTranche.vaultEnabled ? "buy" : "write"
+      );
+      setDrawerOpen(true);
+    } else {
+      const draft =
+        currentCustomDraft ??
+        buildCustomTrancheDraft({
+          symbol: activeMarket.symbol,
+          underlyingAddress: activeMarket.address,
+          spotUsd: activeMarket.priceUsd,
+          side,
+          strikeUsd: parsedStrike,
+          expiryDays,
+          expiryTimestamp: selectedExpiryTimestamp,
+          ivPct,
+          shares: parsedShares,
+          nowMs: anchorNowMs,
+        });
+      setDrawerCustomDraft(draft);
+      setDrawerTrancheId(null);
+      setDrawerInitialTab("create");
+      setDrawerOpen(true);
+    }
+  };
+
+  const handleOpenFromBoardRow = (tranche: ReferenceTranche) => {
+    handleLoadTranche(tranche);
+    if (tranche.isLiveOnChain && tranche.trancheId) {
+      setDrawerCustomDraft(null);
+      setDrawerTrancheId(tranche.trancheId);
+      setDrawerInitialTab(tranche.vaultEnabled === false ? "write" : "buy");
+      setDrawerOpen(true);
+    } else {
+      const marketForRow = markets.find((m) => m.symbol === tranche.symbol);
+      const draft = buildCustomTrancheDraft({
+        symbol: tranche.symbol,
+        underlyingAddress: marketForRow?.address ?? tranche.underlyingAddress,
+        spotUsd: marketForRow?.priceUsd ?? tranche.spotUsd,
+        side: tranche.side,
+        strikeUsd: tranche.strike,
+        expiryDays: tranche.expiryDays,
+        expiryTimestamp: tranche.expiryTimestamp,
+        ivPct: tranche.ivPct,
+        shares: tranche.shares,
+        nowMs: anchorNowMs,
+      });
+      setDrawerCustomDraft(draft);
+      setDrawerTrancheId(null);
+      setDrawerInitialTab("create");
+      setDrawerOpen(true);
+    }
+  };
+
+  const handleCloseDrawer = useCallback(() => {
+    setDrawerOpen(false);
+    setDrawerCustomDraft(null);
+    setDrawerTrancheId(null);
+  }, []);
+
+  const handleDrawerTxConfirmed = useCallback(
+    (forceFresh = false) => {
+      void refreshLiveTelemetry(false, forceFresh);
+      void refreshOpenPositions();
+    },
+    [refreshLiveTelemetry, refreshOpenPositions]
+  );
+
+  const drawerActiveTranche: OnChainTranche | null = useMemo(() => {
+    if (drawerCustomDraft) return null;
+    if (drawerTrancheId) {
+      return (
+        onChainTranches.find(
+          (t) => t.trancheId.toLowerCase() === drawerTrancheId.toLowerCase()
+        ) ?? null
+      );
+    }
+    return matchedOnChainTranche;
+  }, [
+    drawerCustomDraft,
+    drawerTrancheId,
+    onChainTranches,
+    matchedOnChainTranche,
+  ]);
 
   const handleCopyText = async (key: string, value: string) => {
     try {
@@ -499,20 +652,24 @@ export function ClearingDeskApp({
 
   const drawerParams = useMemo(
     () => ({
-      symbol: activeMarket?.symbol ?? selectedSymbol,
-      spotUsd: activeMarket?.priceUsd ?? 0,
-      side,
-      strike: parsedStrike,
-      expiryDays,
-      ivPct,
-      shares: parsedShares,
+      symbol: drawerCustomDraft?.underlyingSymbol ?? activeMarket?.symbol ?? selectedSymbol,
+      spotUsd: drawerCustomDraft?.spotPriceUsd ?? activeMarket?.priceUsd ?? 0,
+      side: drawerCustomDraft?.side ?? side,
+      strike: drawerCustomDraft?.strikePriceUsd ?? parsedStrike,
+      expiryDays: drawerCustomDraft?.expiryDays ?? expiryDays,
+      expiryTimestamp:
+        drawerCustomDraft?.expiryTimestamp ?? effectiveExpiryTimestamp,
+      ivPct: drawerCustomDraft?.ivPct ?? ivPct,
+      shares: drawerCustomDraft?.shares ?? parsedShares,
     }),
     [
+      drawerCustomDraft,
       activeMarket,
       selectedSymbol,
       side,
       parsedStrike,
       expiryDays,
+      effectiveExpiryTimestamp,
       ivPct,
       parsedShares,
     ]
@@ -642,7 +799,7 @@ export function ClearingDeskApp({
               <button
                 type="button"
                 onClick={() => {
-                  void refreshLiveTelemetry(true);
+                  void refreshLiveTelemetry(true, true);
                   void refreshOpenPositions();
                 }}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#FFFFFF] text-[#111318] border border-[#111318] hover:bg-[#B8F83B] font-semibold cursor-pointer"
@@ -852,16 +1009,26 @@ export function ClearingDeskApp({
                     <div>
                       <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#B8F83B]">
                         {matchedOnChainTranche
-                          ? "LIVE ON-CHAIN TRANCHE · INK 57073"
-                          : "BLACK-SCHOLES PRICER · INK 57073"}
+                          ? matchedOnChainTranche.vaultEnabled
+                            ? "LIVE CANONICAL TRANCHE · INK 57073"
+                            : "CUSTOM MODE B TRANCHE · INK 57073"
+                          : "CUSTOM STRIKE · DEPLOYABLE ON INK 57073"}
                       </div>
                       <h2 className="font-pixel text-[17px] leading-tight mt-0.5 uppercase">
                         Trade &amp; Price Ticket
                       </h2>
                     </div>
-                    {(matchedOnChainTranche || liveQuote) && (
-                      <span className="font-mono text-[11px] px-2 py-0.5 bg-[#9482FF] text-[#FFFFFF] font-semibold">
-                        {matchedOnChainTranche?.symbol ?? liveQuote?.slipTicker}
+                    {(matchedOnChainTranche || currentCustomDraft || liveQuote) && (
+                      <span
+                        className={`font-mono text-[11px] px-2 py-0.5 font-semibold ${
+                          matchedOnChainTranche
+                            ? "bg-[#9482FF] text-[#FFFFFF]"
+                            : "bg-[#B8F83B] text-[#111318]"
+                        }`}
+                      >
+                        {matchedOnChainTranche?.symbol ??
+                          currentCustomDraft?.symbol ??
+                          liveQuote?.slipTicker}
                       </span>
                     )}
                   </div>
@@ -978,11 +1145,7 @@ export function ClearingDeskApp({
                           Expiry Horizon
                         </span>
                         <span className="font-mono text-[10.5px] font-semibold text-[#111318]">
-                          {formatExpiryShort(
-                            matchedOnChainTranche
-                              ? matchedOnChainTranche.expiryTimestamp
-                              : resolveExpiryTimestamp(expiryDays, anchorNowMs)
-                          )}
+                          {formatExpiryShort(effectiveExpiryTimestamp)}
                         </span>
                       </div>
                       <div className="grid grid-cols-5 gap-1.5">
@@ -997,6 +1160,7 @@ export function ClearingDeskApp({
                               type="button"
                               onClick={() => {
                                 setActiveTrancheId(null);
+                                setPinnedExpiryTimestamp(null);
                                 setExpiryDays(days);
                               }}
                               className={`py-1.5 px-1 border border-[#111318] text-center transition-colors cursor-pointer ${
@@ -1128,16 +1292,26 @@ export function ClearingDeskApp({
                     <button
                       type="button"
                       disabled={!activeMarket || !liveQuote}
-                      onClick={() => {
-                        setDrawerInitialTab(undefined);
-                        setDrawerOpen(true);
-                      }}
+                      onClick={handleOpenFromTicket}
                       className="w-full py-3 px-4 bg-[#B8F83B] hover:bg-[#CCFF66] disabled:opacity-50 border border-[#111318] text-[#111318] font-mono font-semibold uppercase tracking-[0.08em] text-[12.5px] transition-colors cursor-pointer"
                     >
                       {matchedOnChainTranche
-                        ? `Buy / Trade ${matchedOnChainTranche.symbol} on Ink`
-                        : "Deploy & Trade on Ink (57073)"}
+                        ? matchedOnChainTranche.vaultEnabled
+                          ? `Buy / Trade ${matchedOnChainTranche.symbol} on Ink`
+                          : `Mint / Exit ${matchedOnChainTranche.symbol} (Mode B)`
+                        : `Deploy ${currentCustomDraft?.symbol ?? liveQuote?.slipTicker ?? "Custom Strike"} on Ink`}
                     </button>
+
+                    {!matchedOnChainTranche && currentCustomDraft && (
+                      <div className="border border-[#7C69FF] bg-[#F5F3FF] px-3 py-1.5 font-mono text-[10.5px] text-[#7C69FF] flex items-center justify-between gap-2">
+                        <span className="font-semibold">
+                          Permissionless Mode B · Earn 25% USDT0 fees
+                        </span>
+                        <span className="text-[#111318] font-semibold">
+                          {currentCustomDraft.expiryLabel}
+                        </span>
+                      </div>
+                    )}
 
                     {/* Staker Fee Discount Strip (1M / 5M / 10M) */}
                     <div className="border border-[#111318] bg-[#F2F3F5] px-3 py-2 font-mono text-[10.5px] flex items-center justify-between gap-2">
@@ -1289,11 +1463,18 @@ export function ClearingDeskApp({
                                     <span className="font-semibold text-[#111318]">
                                       {tranche.slipTicker}
                                     </span>
-                                    {tranche.isLiveOnChain && (
-                                      <span className="px-1.5 py-0.5 bg-[#B8F83B] border border-[#111318] text-[9px] font-semibold text-[#111318]">
-                                        LIVE
-                                      </span>
-                                    )}
+                                    {tranche.isLiveOnChain &&
+                                      tranche.vaultEnabled !== false && (
+                                        <span className="px-1.5 py-0.5 bg-[#B8F83B] border border-[#111318] text-[9px] font-semibold text-[#111318]">
+                                          LIVE
+                                        </span>
+                                      )}
+                                    {tranche.isLiveOnChain &&
+                                      tranche.vaultEnabled === false && (
+                                        <span className="px-1.5 py-0.5 bg-[#9482FF] border border-[#111318] text-[9px] font-semibold text-[#FFFFFF]">
+                                          CUSTOM · MODE B
+                                        </span>
+                                      )}
                                   </div>
                                 </td>
                                 <td className="hidden sm:table-cell py-2.5 px-2 text-right text-[#525866] whitespace-nowrap">
@@ -1323,17 +1504,22 @@ export function ClearingDeskApp({
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      handleLoadTranche(tranche);
-                                      setDrawerInitialTab(undefined);
-                                      setDrawerOpen(true);
+                                      handleOpenFromBoardRow(tranche);
                                     }}
                                     className={`px-2 py-0.5 border border-[#111318] text-[10.5px] font-semibold cursor-pointer ${
-                                      tranche.isLiveOnChain
+                                      tranche.isLiveOnChain &&
+                                      tranche.vaultEnabled !== false
                                         ? "bg-[#B8F83B] hover:bg-[#CCFF66] text-[#111318]"
-                                        : "bg-[#FFFFFF] hover:bg-[#B8F83B] text-[#111318]"
+                                        : tranche.isLiveOnChain
+                                          ? "bg-[#9482FF] hover:bg-[#7C69FF] text-[#FFFFFF]"
+                                          : "bg-[#FFFFFF] hover:bg-[#B8F83B] text-[#111318]"
                                     }`}
                                   >
-                                    {tranche.isLiveOnChain ? "Trade" : "Deploy"}
+                                    {tranche.isLiveOnChain
+                                      ? tranche.vaultEnabled === false
+                                        ? "Mint"
+                                        : "Trade"
+                                      : "Deploy"}
                                   </button>
                                 </td>
                               </tr>
@@ -1532,18 +1718,17 @@ export function ClearingDeskApp({
 
       <SlipsTradeDrawer
         open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
+        onClose={handleCloseDrawer}
         params={drawerParams}
-        activeOnChainTranche={matchedOnChainTranche}
+        activeOnChainTranche={drawerActiveTranche}
+        customDraft={drawerCustomDraft}
+        onChainTranches={onChainTranches}
         vaultSnapshot={vaultSnapshot}
         walletAddress={walletAddress}
         onConnectWallet={handleConnectWallet}
         initialTab={drawerInitialTab}
         openPosition={activeOpenPosition}
-        onTxConfirmed={() => {
-          void refreshLiveTelemetry(false);
-          void refreshOpenPositions();
-        }}
+        onTxConfirmed={handleDrawerTxConfirmed}
       />
     </div>
   );

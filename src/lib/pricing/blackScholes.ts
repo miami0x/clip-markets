@@ -69,6 +69,13 @@ export function formatExpiryShort(expiryTimestamp: number): string {
   return `${mon} ${day}`;
 }
 
+export function formatExpiryCompactCode(expiryTimestamp: number): string {
+  const d = new Date(expiryTimestamp * 1000);
+  const mon = MONTHS[d.getUTCMonth()];
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${mon}${day}`;
+}
+
 export function formatSlipTicker(
   symbol: string,
   side: OptionSide,
@@ -81,10 +88,31 @@ export function formatSlipTicker(
     Math.abs(strike - Math.round(strike)) < 0.005
       ? String(Math.round(strike))
       : strike.toFixed(2).replace(/\.?0+$/, "");
-  const d = new Date(expiryTimestamp * 1000);
-  const mon = MONTHS[d.getUTCMonth()];
-  const yr = String(d.getUTCFullYear()).slice(-2);
-  return `${prefix}${cleanSym}-${strikeStr}-${mon}${yr}`;
+  return `${prefix}${cleanSym}-${strikeStr}-${formatExpiryCompactCode(expiryTimestamp)}`;
+}
+
+export function formatTrancheName(
+  symbol: string,
+  side: OptionSide,
+  strike: number,
+  expiryTimestamp: number
+): string {
+  const cleanSym = symbol.trim().toUpperCase();
+  const strikeStr =
+    Math.abs(strike - Math.round(strike)) < 0.005
+      ? String(Math.round(strike))
+      : strike.toFixed(2).replace(/\.?0+$/, "");
+  const cp = side === "call" ? "C" : "P";
+  return `Slips ${cleanSym} ${strikeStr}${cp} ${formatExpiryCompactCode(expiryTimestamp)}`;
+}
+
+export const EXPIRY_MATCH_TOLERANCE_SEC = 18 * 3600; // +/- 18h (same calendar day)
+
+export function isSameTrancheWindow(
+  trancheExpirySec: number,
+  targetExpirySec: number
+): boolean {
+  return Math.abs(trancheExpirySec - targetExpirySec) <= EXPIRY_MATCH_TOLERANCE_SEC;
 }
 
 function blackScholesCore(
